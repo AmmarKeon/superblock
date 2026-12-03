@@ -146,14 +146,27 @@ fn get_growth(state: State<'_, AppState>) -> Option<history::Growth> {
 /// then takes it out of the scan so every view updates without rescanning.
 #[tauri::command]
 fn trash_folder(state: State<'_, AppState>, id: u32) -> Result<query::Summary, String> {
-    let path = with_scan(&state, |s| {
-        (id != 0 && (id as usize) < s.nodes.len() && !s.nodes[id as usize].removed).then(|| s.path_of(id))
+    let (path, scanned) = with_scan(&state, |s| {
+        (id != 0 && (id as usize) < s.nodes.len() && !s.nodes[id as usize].removed)
+            .then(|| (s.path_of(id), s.nodes[id as usize].size))
     })?
     .ok_or("That folder is no longer in the scan")?;
+    // Extensions, bytes by month, the age × type matrix and the cloud totals are
+    // global — nothing on a node can un-count them, so a folder that left the disk
+    // kept showing up in the Types, Age and Overview views. Tally it once, before
+    // it moves: one metadata walk of that folder, not a rescan of the root.
+    let gone = scan::run(std::slice::from_ref(&path), &[], &scan::Progress::new());
     trash::delete(&path).map_err(|e| format!("Could not move {path} to the trash: {e}"))?;
     let mut guard = state.scan.write();
     let s = guard.as_mut().ok_or("No scan yet")?;
     s.remove(id);
+    // If the folder changed size since the scan, the fresh tally is not what the
+    // scan counted; leave the totals alone rather than skew them.
+    if let Some(on_disk) = gone.nodes.first().map(|n| n.size) {
+        if scan::Scan::comparable_tally(scanned, on_disk) {
+            s.subtract_trashed(&gone);
+        }
+    }
     Ok(query::summary(s))
 }
 
