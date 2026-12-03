@@ -71,12 +71,18 @@ fn folder_sizes(scan: &Scan) -> Vec<(String, u64)> {
     ids.into_iter().map(|i| (scan.path_of(i), scan.nodes[i as usize].size)).collect()
 }
 
+/// The containing folder of a path written by `Scan::path_of`, which joins with
+/// the platform separator. Both separators are accepted so a snapshot written on
+/// one platform (or a path that kept a Windows separator on unix) still nests.
 fn parent_of(path: &str) -> Option<String> {
-    let trimmed = path.trim_end_matches('\\');
-    let cut = trimmed.rfind('\\')?;
+    let trimmed = path.trim_end_matches(['\\', '/']);
+    let cut = trimmed.rfind(['\\', '/'])?;
     let mut p = trimmed[..cut].to_string();
     if p.ends_with(':') {
         p.push('\\');
+    } else if p.is_empty() {
+        // "/" trimmed to "" cut at 0: the parent of a top-level unix folder is the root.
+        p.push('/');
     }
     Some(p)
 }
@@ -181,4 +187,107 @@ pub fn record(base: &Path, scan: &Scan) -> Growth {
     let _ = fs::write(dir.join("index.json"), serde_json::to_vec(&index).unwrap_or_default());
     growth.history = index;
     growth
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scan::Node;
+
+    const MIB: u64 = 1 << 20;
+
+    /// A root with one nested chain `a/b`, so the parent/child suppression has
+    /// something to suppress. `size` is the same for the whole chain: the growth
+    /// all happens at the deepest folder.
+    fn chain_scan(root_name: &str, size: u64, at: i64) -> Scan {
+        let node = |name: &str, parent: u32, size: u64| Node {
+            name: name.to_string(),
+            parent,
+            depth: if parent == u32::MAX { 0 } else { 1 },
+            size,
+            ..Default::default()
+        };
+        Scan {
+            roots: vec![root_name.to_string()],
+            root: root_name.to_string(),
+            excluded: Vec::new(),
+            nodes: vec![node(root_name, u32::MAX, size), node("a", 0, size), node("b", 1, size)],
+            exts: HashMap::new(),
+            months: vec![0; crate::scan::MONTHS],
+            months_older: 0,
+            age_cat: [[0; 9]; 6],
+            cloud_bytes: 0,
+            cloud_files: 0,
+            denied: 0,
+            scanned_at: at,
+            duration_ms: 0,
+        }
+    }
+
+    fn scratch(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("superblock-history-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// The bug this pins: `parent_of` only knew `\`, so on macOS and Linux no
+    /// parent ever matched and every ancestor of a growing folder was reported
+    /// as its own change — inflating the "Added" figure by the whole chain.
+    #[test]
+    fn growth_attributes_an_increase_to_the_deepest_folder() {
+        let base = scratch("grow");
+        let before = chain_scan("/", 10 * MIB, 1_000);
+        let after = chain_scan("/", 30 * MIB, 2_000);
+
+        record(&base, &before);
+        let growth = record(&base, &after);
+
+        assert_eq!(growth.grew, 20 * MIB, "the increase must be counted once");
+        assert_eq!(growth.rows.len(), 1, "only the deepest change is listed");
+        assert_eq!(growth.rows[0].path, scan_path("/", &["a", "b"]));
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn parent_of_nests_platform_paths() {
+        assert_eq!(parent_of("/home/u/big").as_deref(), Some("/home/u"));
+        assert_eq!(parent_of("/home").as_deref(), Some("/"));
+        assert_eq!(parent_of("/"), None);
+        assert_eq!(parent_of(r"C:\Users\big").as_deref(), Some(r"C:\Users"));
+        assert_eq!(parent_of(r"C:\Users").as_deref(), Some(r"C:\"));
+        assert_eq!(parent_of(r"C:\"), None);
+    }
+
+    /// The path a scan gives a folder, using the platform separator.
+    fn scan_path(root: &str, parts: &[&str]) -> String {
+        let mut s = root.trim_end_matches('/').to_string();
+        for p in parts {
+            if !s.ends_with('/') {
+                s.push('/');
+            }
+            s.push_str(p);
+        }
+        if s.is_empty() {
+            "/".to_string()
+        } else {
+            s
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn growth_attributes_an_increase_to_the_deepest_folder_on_windows() {
+        let base = scratch("grow-win");
+        let before = chain_scan(r"C:\", 10 * MIB, 1_000);
+        let after = chain_scan(r"C:\", 30 * MIB, 2_000);
+
+        record(&base, &before);
+        let growth = record(&base, &after);
+
+        assert_eq!(growth.grew, 20 * MIB);
+        assert_eq!(growth.rows.len(), 1);
+        assert_eq!(growth.rows[0].path, r"C:\a\b");
+        let _ = fs::remove_dir_all(&base);
+    }
 }
