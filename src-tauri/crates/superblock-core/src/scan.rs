@@ -440,4 +440,125 @@ impl Scan {
             }
         }
     }
+
+    /// `remove` keeps the tree honest, but four aggregates have no per-node
+    /// breakdown: extensions, bytes by month, the age × type matrix, and the
+    /// cloud totals. A folder that left the disk still counts in all of them,
+    /// so a fresh tally of what was trashed is subtracted here.
+    pub fn subtract_trashed(&mut self, gone: &Scan) {
+        let mut empty: Vec<&str> = Vec::new();
+        for (ext, g) in &gone.exts {
+            if let Some(e) = self.exts.get_mut(ext) {
+                e.bytes = e.bytes.saturating_sub(g.bytes);
+                e.count = e.count.saturating_sub(g.count);
+                if e.bytes == 0 && e.count == 0 {
+                    empty.push(ext.as_str());
+                }
+            }
+        }
+        for ext in empty {
+            self.exts.remove(ext);
+        }
+        for (mine, theirs) in self.months.iter_mut().zip(&gone.months) {
+            *mine = mine.saturating_sub(*theirs);
+        }
+        self.months_older = self.months_older.saturating_sub(gone.months_older);
+        for a in 0..AGES {
+            for c in 0..CATS {
+                self.age_cat[a][c] = self.age_cat[a][c].saturating_sub(gone.age_cat[a][c]);
+            }
+        }
+        self.cloud_bytes = self.cloud_bytes.saturating_sub(gone.cloud_bytes);
+        self.cloud_files = self.cloud_files.saturating_sub(gone.cloud_files);
+        self.denied = self.denied.saturating_sub(gone.denied);
+    }
+
+    /// A tally taken just before the trash is only comparable with the scan when
+    /// the folder still holds roughly what was counted. A folder that grew since
+    /// then would subtract more than the scan added and skew the totals of
+    /// folders it has nothing to do with, so the caller skips the subtraction
+    /// instead. 20% covers a folder that changed a little while the app was open.
+    pub fn comparable_tally(scanned: u64, on_disk: u64) -> bool {
+        scanned == 0 || scanned.abs_diff(on_disk) * 5 <= scanned
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn with_totals(exts: &[(&str, u64, u64)], month0: u64, age_cat_cell: u64) -> Scan {
+        let mut months = vec![0; MONTHS];
+        months[0] = month0;
+        let mut age_cat = [[0; CATS]; AGES];
+        age_cat[2][4] = age_cat_cell;
+        let mut map = std::collections::HashMap::new();
+        for (ext, bytes, count) in exts {
+            map.insert(ext.to_string(), ExtStat { bytes: *bytes, count: *count });
+        }
+        Scan {
+            roots: Vec::new(),
+            root: "/".to_string(),
+            excluded: Vec::new(),
+            nodes: Vec::new(),
+            exts: map,
+            months,
+            months_older: 0,
+            age_cat,
+            cloud_bytes: 0,
+            cloud_files: 0,
+            denied: 0,
+            scanned_at: 0,
+            duration_ms: 0,
+        }
+    }
+
+    #[test]
+    fn subtract_trashed_removes_global_contributions() {
+        let mut parent = with_totals(&[("mp4", 100, 2), ("iso", 40, 1)], 50, 70);
+        let gone = with_totals(&[("mp4", 60, 1)], 20, 7);
+
+        parent.subtract_trashed(&gone);
+
+        assert_eq!(parent.exts["mp4"].bytes, 40);
+        assert_eq!(parent.exts["mp4"].count, 1);
+        assert_eq!(parent.exts["iso"].bytes, 40, "an extension the folder did not use is untouched");
+        assert_eq!(parent.months[0], 30);
+        assert_eq!(parent.age_cat[2][4], 63);
+    }
+
+    #[test]
+    fn subtract_trashed_drops_an_extension_that_is_gone() {
+        let mut parent = with_totals(&[("mp4", 60, 1)], 20, 7);
+        let gone = with_totals(&[("mp4", 60, 1)], 20, 7);
+
+        parent.subtract_trashed(&gone);
+
+        assert!(!parent.exts.contains_key("mp4"), "a fully removed extension leaves the table");
+        assert_eq!(parent.months[0], 0);
+        assert_eq!(parent.age_cat[2][4], 0);
+    }
+
+    #[test]
+    fn comparable_tally_gives_up_when_the_folder_moved_on() {
+        assert!(Scan::comparable_tally(1000, 1000));
+        assert!(Scan::comparable_tally(1000, 1100));
+        assert!(Scan::comparable_tally(1000, 800));
+        assert!(!Scan::comparable_tally(1000, 1500));
+        assert!(!Scan::comparable_tally(1000, 500));
+        assert!(Scan::comparable_tally(0, 500), "an empty folder has nothing to skew");
+    }
+
+    #[test]
+    fn subtract_trashed_never_underflows() {
+        let mut parent = with_totals(&[("mp4", 10, 1)], 5, 3);
+        let gone = with_totals(&[("mp4", 99, 9)], 99, 99);
+
+        parent.subtract_trashed(&gone);
+
+        assert!(parent.exts.get("mp4").map_or(true, |e| e.bytes == 0));
+        assert_eq!(parent.months[0], 0);
+        assert_eq!(parent.age_cat[2][4], 0);
+        assert_eq!(parent.months_older, 0);
+    }
 }
