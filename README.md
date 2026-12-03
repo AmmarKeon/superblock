@@ -9,11 +9,11 @@
 Scan one drive or all of them at once, then browse them like a file manager.<br>
 Every folder shows its size, what kind of files fill it, how old they are, and how much it grew since last time.
 
-<a href="../../releases/latest"><img src="docs/media/download-windows.svg" width="300" alt="Download Superblock for Windows"></a>
+<a href="../../releases/latest/download/Superblock-Windows-Setup.exe"><img src="docs/media/download-windows.svg" width="300" alt="Download Superblock for Windows"></a>
 <a href="../../releases/latest"><img src="docs/media/download-macos.svg" width="300" alt="Download Superblock for macOS"></a>
 <a href="../../releases/latest"><img src="docs/media/download-linux.svg" width="300" alt="Download Superblock for Linux"></a>
 
-<sub>Version 1.0.0 · Windows 10 and 11, macOS 11+, Linux · free and open source · never touches the internet · <a href="../../releases">all versions</a></sub>
+<sub>Version 1.0.0 · Windows 10 and 11, macOS 11+, Linux · free and open source · never touches the internet<br>Not sure which file? The <a href="../../releases/latest">release page</a> has a table for every system · <a href="../../releases">all versions</a></sub>
 
 <br>
 
@@ -72,7 +72,9 @@ Every scan is saved on your computer. Scan the same place again and you see the 
 
 ### 1. Install it
 
-**Windows**: download the `.exe` installer and run it. It's a normal installer:
+Every file on the [release page](../../releases/latest) is named after its system: `Superblock-Windows-Setup.exe`, `Superblock-macOS-Apple-Silicon.dmg`, `Superblock-Linux.AppImage` and so on.
+
+**Windows**: download `Superblock-Windows-Setup.exe` and run it. It's a normal installer:
 
 - Choose **just for you** (no admin, installs to your user folder) or **for all users** (installs to `Program Files`).
 - Pick the folder with **Browse**, and the Start menu folder.
@@ -80,9 +82,9 @@ Every scan is saved on your computer. Scan the same place again and you see the 
 
 If Windows says *"Windows protected your PC"*, click **More info**, then **Run anyway**. That appears because the installer isn't code-signed yet. Prefer MSI? There's a `.msi` too.
 
-**macOS**: open the `.dmg` and drag Superblock to Applications. The app isn't signed by Apple yet, so the first time, right-click it and choose **Open**.
+**macOS**: download `Superblock-macOS-Apple-Silicon.dmg` (M1 and newer) or `Superblock-macOS-Intel.dmg`, open it and drag Superblock to Applications. The app isn't signed by Apple yet, so the first time, right-click it and choose **Open**.
 
-**Linux**: use the `.AppImage` (make it executable and run it), or install the `.deb` / `.rpm`.
+**Linux**: use `Superblock-Linux.AppImage` (make it executable and run it), or install the `.deb` (Ubuntu, Debian) or `.rpm` (Fedora, Red Hat).
 
 ### 2. Pick what to scan
 
