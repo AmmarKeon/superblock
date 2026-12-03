@@ -1,9 +1,12 @@
-// Browser-only stand-in for the Rust side, so the UI can be worked on with `npm run dev`.
-// It serves `public/fixture.json`, written by:
+// Browser-only stand-in for the Rust side, so the UI runs with `npm run dev`.
+// By default it serves made-up demo data (lib/demo.ts). Add ?fixture to the URL to use
+// public/fixture.json from your own scan instead:
 //   cargo run --release --example bench -- C:\ --dump ../public/fixture.json
 import type { Detail, Drive, Growth, Progress, Query, Summary, TopResult } from "./api";
+import { DEMO_DRIVES, demoDetail, demoGrowth, demoSummary, demoTop } from "./demo";
 
 type Fixture = { summary: Summary; top: TopResult; cold: TopResult; details: Detail[] };
+const useFixture = typeof location !== "undefined" && new URLSearchParams(location.search).has("fixture");
 
 let fixture: Promise<Fixture> | null = null;
 const load = (): Promise<Fixture> =>
@@ -21,18 +24,17 @@ export function mockListen(event: string, cb: (p: unknown) => void) {
 const emit = (event: string, payload?: unknown) => listeners[event]?.forEach((cb) => cb(payload));
 
 let cancelled = false;
+const summary = async (): Promise<Summary> => (useFixture ? (await load()).summary : demoSummary());
 
 export const mockApi = {
   drives: async (): Promise<Drive[]> => {
-    const f = await load();
-    const total = f.summary.disk_total ?? f.summary.total * 1.3;
-    return [
-      { root: "C:\\", label: "", fs: "NTFS", kind: "fixed", total, free: f.summary.disk_free ?? total * 0.2 },
-      { root: "D:\\", label: "Games", fs: "NTFS", kind: "fixed", total: 2e12, free: 3.1e11 },
-    ];
+    if (!useFixture) return DEMO_DRIVES;
+    const s = (await load()).summary;
+    const total = s.disk_total ?? s.total * 1.3;
+    return [{ root: s.root, label: "", fs: "NTFS", kind: "fixed", total, free: s.disk_free ?? total * 0.2 }];
   },
   scan: async (_roots: string[], _exclude: string[]) => {
-    const f = await load();
+    const s = await summary();
     cancelled = false;
     const start = performance.now();
     const steps = 14;
@@ -41,25 +43,26 @@ export const mockApi = {
       if (!document.hidden) await new Promise((r) => setTimeout(r, 120));
       if (cancelled) return emit("scan-cancelled");
       const p: Progress = {
-        files: Math.round((f.summary.files * i) / steps),
-        dirs: Math.round((f.summary.dirs * i) / steps),
-        bytes: (f.summary.total * i) / steps,
-        denied: Math.round((f.summary.denied * i) / steps),
-        current: f.top.rows[i % f.top.rows.length]?.path ?? "",
+        files: Math.round((s.files * i) / steps),
+        dirs: Math.round((s.dirs * i) / steps),
+        bytes: (s.total * i) / steps,
+        denied: Math.round((s.denied * i) / steps),
+        current: "D:\\SteamLibrary\\steamapps\\common",
         elapsed_ms: Math.round(performance.now() - start),
       };
       emit("scan-progress", p);
     }
-    emit("scan-done", f.summary);
+    emit("scan-done", s);
+  },
+  trash: async (_id: number): Promise<Summary> => {
+    throw new Error("Moving to the trash only works in the desktop app");
   },
   cancel: async () => {
     cancelled = true;
   },
-  summary: async () => (await load()).summary,
-  trash: async (_id: number): Promise<Summary> => {
-    throw new Error("Moving to the trash only works in the desktop app");
-  },
+  summary,
   top: async (q: Query): Promise<TopResult> => {
+    if (!useFixture) return demoTop(q);
     const f = await load();
     const base = q.sort === "cold" ? f.cold : f.top;
     const s = q.search?.toLowerCase();
@@ -67,39 +70,12 @@ export const mockApi = {
     return { rows, matched: s ? rows.length : base.matched, matched_key_sum: base.matched_key_sum };
   },
   detail: async (id: number): Promise<Detail> => {
+    if (!useFixture) return demoDetail(id);
     const f = await load();
     const d = f.details.find((x) => x.folder.id === id);
     if (d) return d;
     const row = [...f.top.rows, ...f.cold.rows].find((r) => r.id === id) ?? f.top.rows[0];
     return { folder: row, crumbs: [], children: [] };
   },
-  growth: async (): Promise<Growth> => {
-    const f = await load();
-    const day = 86_400;
-    const now = f.summary.scanned_at;
-    const rows = f.top.rows.slice(0, 24).map((r, i) => {
-      const delta = Math.round(r.size * (((i * 37) % 11) - 4) * 0.02);
-      return { path: r.path, before: r.size - delta, after: r.size, delta };
-    });
-    rows.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
-    const grew = rows.filter((r) => r.delta > 0).reduce((a, r) => a + r.delta, 0);
-    const shrank = -rows.filter((r) => r.delta < 0).reduce((a, r) => a + r.delta, 0);
-    const history = [40, 31, 22, 14, 6, 0].map((d, i) => ({
-      at: now - d * day,
-      total: f.summary.total - (grew - shrank) * (1 - i / 5) + Math.sin(i) * 2e9,
-      files: f.summary.files,
-      dirs: f.summary.dirs,
-    }));
-    return {
-      prev_at: now - 6 * day,
-      prev_total: f.summary.total - (grew - shrank),
-      total: f.summary.total,
-      grew,
-      shrank,
-      new_folders: 42,
-      gone_folders: 17,
-      rows,
-      history,
-    };
-  },
+  growth: async (): Promise<Growth> => demoGrowth(),
 };

@@ -4,6 +4,7 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Plug, Query as QueryArt } from "@lucasmarkes/hairline/react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { demoIdFor } from "../lib/demo";
 import { api, inTauri, type Detail, type FolderRow, type Mode, type Query, type Sort, type Summary } from "../lib/api";
 import { ago, bytes, int, pct } from "../lib/format";
 import { AGES, CATS } from "../lib/palette";
@@ -111,6 +112,13 @@ export function Folders({
   useEffect(() => {
     setCwd(0);
     setSelected(null);
+  }, [scanId]);
+
+  // Browser demo only: ?open=<path> starts inside that folder.
+  useEffect(() => {
+    if (inTauri) return;
+    const path = new URLSearchParams(location.search).get("open");
+    if (path) enter(demoIdFor(path));
   }, [scanId]);
 
   useEffect(() => {

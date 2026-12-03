@@ -1,134 +1,192 @@
+<div align="center">
+
+<img src="docs/media/logo.svg" width="112" alt="Superblock icon: three stacked disk platters, one sector lit blue">
+
 # Superblock
 
-Find out where your disk space went. Superblock scans one drive, all drives, or a folder, and ranks every folder from biggest to smallest. It then breaks the bytes down by file type, by age, and by how much they changed since your last scan.
+**Every folder on every drive, ranked biggest to smallest.**
 
-It is a desktop app for Windows, macOS and Linux: a parallel Rust scanner with a React UI, built on [Tauri](https://tauri.app).
+Scan one drive or all of them at once, then browse them like a file manager.<br>
+Every folder shows its size, what kind of files fill it, how old they are, and how much it grew since last time.
+
+<a href="../../releases/latest"><img src="docs/media/download-windows.svg" width="300" alt="Download Superblock for Windows"></a>
+<a href="../../releases/latest"><img src="docs/media/download-macos.svg" width="300" alt="Download Superblock for macOS"></a>
+<a href="../../releases/latest"><img src="docs/media/download-linux.svg" width="300" alt="Download Superblock for Linux"></a>
+
+<sub>Version 1.0.0 · Windows 10 and 11, macOS 11+, Linux · free and open source · never touches the internet · <a href="../../releases">all versions</a></sub>
+
+<br>
+
+<img src="docs/media/folders.png" width="100%" alt="Superblock's Folders view browsing D: › SteamLibrary › steamapps › common. Eight games are ranked by size, from Call of Duty at 231.4 GB down to Hades II at 9.8 GB, each with a bar coloured by file type. The panel on the right shows the folder's totals, file types, age and subfolders.">
+
+<sub>All screenshots use made-up demo data.</sub>
+
+</div>
+
+<br>
 
 ## What it shows
 
-- **Folders**, ranked. Three ways to rank:
-  - **Hotspots**: folders where the bytes actually live, meaning no single subfolder holds half of the folder. This skips the obvious `C:\` → `C:\Users` → `C:\Users\you` chain.
-  - **All folders**: every folder by total size, nested ones included.
-  - **Direct files**: only the files sitting directly in each folder.
+### Browse, biggest first
 
-  You can also rank by **dormant** (folders where nothing inside changed for a year), **old files** (bytes in files unchanged for a year, even inside busy folders), file count, or one file type. Filter by depth, search by name, and drill into any folder.
-- **Overview**: how the drive splits between file types, space the scan cannot see, and free space. Also a monthly timeline of when files were last modified, how concentrated the bytes are, and bytes by folder depth.
-- **File types**: categories by size or count, a log-log scatter of every extension, and a top-extensions table.
-- **Age**: bytes by last change, a file-type × age heatmap, dormant folders, and the folders holding the most old files.
-- **Growth**: every scan is saved locally. Scan the same place again and you see what grew, what shrank, and the size across scans.
+Folders opens at the top of your drive, one level deep, the way a file manager does. Click a folder to go inside it; click the path or press <kbd>Backspace</kbd> to go back up. Loose files sitting directly in a folder get a row of their own, sorted in with the subfolders, so the sizes always add up.
 
-Ways to use it:
+### Everything at a glance
 
-- **Confirm before each scan.** Clicking a drive asks first, shows its size and how long the last scan took, and lets you choose folders to skip. Skipped folders are remembered per drive.
-- **Right-click any folder, anywhere:** open it, show it in Explorer/Finder, copy its path or name, rank inside it, skip it in future scans, or move it to the Recycle Bin/Trash. Folders are never deleted permanently.
-- **Click legend items** to switch file types on or off. Charts and totals recalculate from what is left.
-- **Use the pencil** on each tab to choose which charts, numbers and tables that tab shows. The choice is saved on your computer.
-- **Keyboard:** `Ctrl+K` / `⌘K` command menu (it also finds folders by name), `Ctrl+B` sidebar, `1`–`5` switch tabs, `R` rescan, `/` search.
+<img src="docs/media/overview.png" width="100%" alt="The Overview: a bar splitting all five drives by file type, then free space; a grid of totals; a chart of bytes by the month they were last written; and a curve showing how few folders hold most of the bytes">
+
+- **Composition**: every drive split into video, apps and games, images, archives, audio, documents, code, cache and other, next to space the scan can't see and free space. Click a legend item to switch that type off; every total recalculates without it.
+- **Last modified by month**: when your data was last written, over 2, 5, 10 or 20 years.
+- **Concentration**: how few folders hold most of the bytes. On a typical drive, a fraction of a percent of folders holds half of everything.
+- **Biggest hotspots** and **bytes by depth**.
+
+Use the pencil next to the tabs to choose which charts, numbers and tables each tab shows.
+
+### Find what's eating the space
+
+<img src="docs/media/hotspots.png" width="100%" alt="The Hotspots ranking across all drives: camera footage, laptop backups and game folders ranked by size">
+
+**Hotspots** ranks the folders where bytes actually live: the ones where no single subfolder holds half. That skips the obvious `C:\` → `C:\Users` → `C:\Users\you` chain and goes straight to `Camera`, `Backups` and `steamapps`. You can also rank every folder, only the files directly inside, or by **dormant**, **old files**, **file count** or one **file type**.
+
+### What kind of files
+
+<img src="docs/media/types.png" width="100%" alt="File types: categories by size, a scatter of every extension by file count against total size with lines of equal average file size, and a table of the top extensions">
+
+Every extension on one chart: file count against total size, both on log scales, with guide lines for 1 KB, 1 MB and 1 GB average files. Huge single files sit top-left (`.vhdx`, `.mp4`); swarms of tiny ones sit bottom-right (`.js`, `.json`).
+
+### How old it is
+
+<img src="docs/media/age.png" width="100%" alt="Age: totals for dormant folders and old files, bytes by last modified, a heatmap of file type against age, and the biggest dormant folders">
+
+- **Dormant folders**: nothing anywhere inside changed for a year. These are safe bets for cleaning up or archiving.
+- **Old files**: files unchanged for a year, even inside folders that are busy every day. `Windows` has plenty of those, but it isn't dormant.
+- A heatmap of **file type × age** shows which kinds of data go stale.
+
+### What changed since last time
+
+<img src="docs/media/growth.png" width="100%" alt="Growth: totals since the previous scan, the scanned size across eight scans, and a diverging bar chart of which folders grew and which shrank">
+
+Every scan is saved on your computer. Scan the same place again and you see the net change, what was added and freed, and exactly which folders grew or shrank. A parent folder is hidden when one child explains most of its change, so the list points at the real cause.
+
+## How to use it
+
+### 1. Install it
+
+**Windows**: download the `.exe` installer and run it. It's a normal installer:
+
+- Choose **just for you** (no admin, installs to your user folder) or **for all users** (installs to `Program Files`).
+- Pick the folder with **Browse**, and the Start menu folder.
+- It adds a **Start menu** shortcut and a **desktop** shortcut, and registers in **Settings › Apps** with an uninstaller.
+
+If Windows says *"Windows protected your PC"*, click **More info**, then **Run anyway**. That appears because the installer isn't code-signed yet. Prefer MSI? There's a `.msi` too.
+
+**macOS**: open the `.dmg` and drag Superblock to Applications. The app isn't signed by Apple yet, so the first time, right-click it and choose **Open**.
+
+**Linux**: use the `.AppImage` (make it executable and run it), or install the `.deb` / `.rpm`.
+
+### 2. Pick what to scan
+
+<img src="docs/media/scan.png" width="100%" alt="The scan prompt for All drives: used and free space, the size of each drive, and a list of folders to skip">
+
+Click a drive, **All drives**, or **Scan a folder…**. Superblock asks first, shows the space used and free and how long the last scan took, and lets you choose folders to skip. Skipped folders are remembered per drive.
+
+### 3. Right-click any folder
+
+Anywhere a folder appears, in lists, charts, the details panel or the growth list, right-click it:
+
+| Action | What it does |
+|---|---|
+| **Open** | Opens the folder in your file manager |
+| **Show in Explorer / Finder** | Opens the parent with the folder selected |
+| **Copy path** / **Copy name** | Copies it to the clipboard |
+| **Rank inside this folder** | Browses into it |
+| **Skip in future scans** | Adds it to the skip list for that drive |
+| **Move to Recycle Bin / Trash** | Asks first, never deletes permanently, and updates every chart without a rescan |
+
+<details>
+<summary><b>Keyboard shortcuts</b></summary>
+
+<br>
+
+| Keys | What it does |
+|---|---|
+| <kbd>Ctrl</kbd> + <kbd>K</kbd> (<kbd>⌘</kbd> + <kbd>K</kbd> on Mac) | Command menu: jump to a tab, scan a drive, or find any folder by name |
+| <kbd>Ctrl</kbd> + <kbd>B</kbd> | Hide or show the sidebar |
+| <kbd>1</kbd> – <kbd>5</kbd> | Switch tabs |
+| <kbd>/</kbd> | Search folders |
+| <kbd>Backspace</kbd> | Go up one folder |
+| <kbd>↑</kbd> <kbd>↓</kbd>, <kbd>Enter</kbd> | Move through the list, open a folder |
+| <kbd>R</kbd> | Rescan |
+| <kbd>Esc</kbd> | Cancel a running scan |
+
+</details>
+
+## Good to know
+
+- **It never touches the internet.** No updates, telemetry, fonts or analytics. The app's content security policy only allows its own files and its local bridge to the scanner.
+- **Everything stays on your computer.** Scan history lives in your user app-data folder; settings live in the app's local storage.
+- **Fast.** On Windows it lists folders with `FindFirstFileExW` in large-fetch mode across many threads, and never opens a file. A 250 GB system drive with 1.3 million files takes about 25 seconds without admin rights.
+- **Shortcuts aren't followed.** Junctions and symlinks are skipped, so nothing is counted twice. On macOS and Linux a scan stays on one filesystem (no `/proc`, `/sys` or network mounts) and hard-linked files are counted once.
+- **Cloud-only files** from OneDrive or Dropbox are counted separately, because they use no disk.
+- **Windows hard links**: system folders hard-link many files, and Windows reports each link, so a full-drive total can come out slightly above "used". The Overview shows that amount on its own.
 
 ## Supported systems
 
 | System | Status |
 | --- | --- |
-| Windows 10 / 11 (x64) | Built and tested. Installers: `.exe` (NSIS) and `.msi`. |
-| macOS 11+ (Apple Silicon and Intel) | Compiles and builds in CI. Not yet tested by hand. Installer: `.dmg`. |
-| Linux (x64, glibc 2.35+, e.g. Ubuntu 22.04+, Fedora 36+) | Compiles and builds in CI. Not yet tested by hand. Packages: `.AppImage`, `.deb`, `.rpm`. |
-
-Platform differences:
-
-- **Windows** lists folders with `FindFirstFileExW` (large-fetch mode), so no file is ever opened. Junctions and symlinks are not followed. OneDrive/Dropbox cloud-only files are reported separately because they use no disk.
-- **macOS / Linux** use the standard directory APIs. A scan stays on one filesystem, so `/proc`, `/sys`, network mounts and other disks are skipped unless you scan them directly. Hard-linked files are counted once.
-- Windows counts hard links once per link (the system folders use many), which can push a full-drive total slightly above "used". The Overview shows that amount separately.
-
-## Privacy
-
-- **No network access.** The app makes no network requests: no updates, telemetry, fonts or analytics. Its content security policy only allows the app's own files and its local bridge to the scanner.
-- **Everything stays on your computer.** Scan history is saved in your user app-data folder. Settings (skipped folders, hidden charts) are saved in the app's local storage. Nothing leaves the machine.
-- **Release installers are built by GitHub Actions** on clean GitHub machines from the source in this repository, so they contain nothing from any developer's computer.
-
-## Install
-
-Download the installer for your system from the [Releases](../../releases) page.
+| Windows 10 / 11 (x64) | Tested. `.exe` (NSIS) and `.msi` installers |
+| macOS 11+ (Apple Silicon and Intel) | Builds in CI, not yet tested by hand. `.dmg` |
+| Linux (x64, Ubuntu 22.04+, Fedora 36+ and similar) | Builds in CI, not yet tested by hand. `.AppImage`, `.deb`, `.rpm` |
 
 ## Build from source
 
 You need [Node.js](https://nodejs.org) 20+ and [Rust](https://rustup.rs).
 
-- **Windows:** the MSVC toolchain plus the Visual Studio C++ Build Tools, or the GNU toolchain (see below).
-- **macOS:** the Xcode command line tools.
-- **Linux:** `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf`.
+- **Windows**: the MSVC toolchain plus the Visual Studio C++ Build Tools, or the GNU toolchain (below).
+- **macOS**: the Xcode command line tools.
+- **Linux**: `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf`.
 
 ```powershell
 npm install
 npm run tauri dev      # run the app
-npm run tauri build    # build installers into src-tauri/target/release/bundle/
+npm run tauri build    # installers land in src-tauri/target/release/bundle/
 ```
 
-### Making a release
+<details>
+<summary><b>More for contributors</b></summary>
 
-Push a version tag. The `Release` workflow builds the installers for all three systems and attaches them to a draft release, which you publish from the Releases page.
+<br>
 
-```powershell
-git tag v0.1.0
-```
-```powershell
-git push origin v0.1.0
-```
+**Releases.** Push a tag like `v1.0.1`. The `Release` workflow builds the installers for all three systems on GitHub's machines and attaches them to a draft release; publish it from the Releases page.
 
-### Keeping the toolchain inside the project (Windows)
-
-You can keep Rust out of your user profile. Install it into `dependencies/` (gitignored) with the GNU toolchain, which needs no Visual Studio:
+**Toolchain inside the project (Windows).** To keep Rust out of your user profile, install it into `dependencies/` (gitignored) with the GNU toolchain, which needs no Visual Studio:
 
 ```powershell
 $env:RUSTUP_HOME = "$PWD\dependencies\rustup"; $env:CARGO_HOME = "$PWD\dependencies\cargo"
 .\rustup-init.exe -y --no-modify-path --profile minimal --default-host x86_64-pc-windows-gnu
 ```
 
-After that, run `. .\scripts\env.ps1` in each new shell before `npm run tauri ...`. `src-tauri/.cargo/config.toml` makes the GNU toolchain use Rust's bundled linker.
+Then run `. .\scripts\env.ps1` in each new shell before `npm run tauri …`.
 
-### Working on the UI in a browser
+**UI in a plain browser.** `npm run dev` opens the UI at `http://localhost:1420` on made-up demo data. Add `?fixture` to use a dump of your own scan (`cargo run --example bench -- C:\ --dump ../public/fixture.json`, gitignored). `bash scripts/screenshots.sh` regenerates the README screenshots from the demo data with headless Edge.
 
-The UI runs in a plain browser on canned data from your own scan:
+**Disk space.** Rust build output grows fast; `cd src-tauri; cargo clean` reclaims it.
 
-```powershell
-cd src-tauri; cargo run --example bench -- C:\ --dump ../public/fixture.json; cd ..
-npm run dev            # http://localhost:1420
-```
-
-`public/fixture.json` contains your real folder names. It is gitignored.
-
-### Disk usage while building
-
-Rust build output (`src-tauri/target/`) grows fast. The dev profile keeps it smaller: no debug info, and no incremental cache for dependencies. To reclaim the space:
-
-```powershell
-cd src-tauri; cargo clean
-```
-
-## Project layout
+**Layout.**
 
 ```
-src-tauri/src/
-  fsys.rs      platform layer (shared types)
-  fs_win.rs    Windows: Win32 directory listing and drives
-  fs_unix.rs   macOS/Linux: directory listing, mounts, free space
-  scan.rs      parallel scanner, builds the folder tree with type and age totals
-  query.rs     summary, ranked folders, folder detail
-  history.rs   scan snapshots and growth between scans
-  lib.rs       Tauri commands, progress events, move to trash
-src/
-  views/       Overview, Folders, File types, Age, Growth, Home, Scanning
-  components/  scan prompt, right-click menu, customize panel, legend
-  charts/      hand-rolled SVG and HTML charts
-  lib/         API client, formatting, palette, settings, browser mock
+src-tauri/src/   fsys.rs, fs_win.rs, fs_unix.rs   platform layer
+                 scan.rs                          parallel scanner and folder tree
+                 query.rs, history.rs             rankings, summary, growth between scans
+                 lib.rs                           Tauri commands, progress, move to trash
+src/             views/  components/  charts/  lib/
 ```
+
+</details>
 
 ## Credits
 
-- UI components from [Astryx](https://github.com/meta/astryx) (neutral theme)
-- Line figures from [Hairline](https://github.com/lucasmarkes/hairline)
-- Icons from [Lucide](https://lucide.dev)
-- Motion follows [Emil Kowalski's](https://github.com/emilkowalski/skills) timing and easing rules
-- Inspired by [WinDirStat](https://windirstat.net) and [Everything](https://www.voidtools.com)
+UI components from [Astryx](https://github.com/meta/astryx) · line figures from [Hairline](https://github.com/lucasmarkes/hairline) · icons from [Lucide](https://lucide.dev) · motion after [Emil Kowalski's](https://github.com/emilkowalski/skills) rules · inspired by [WinDirStat](https://windirstat.net) and [Everything](https://www.voidtools.com)
 
 ## License
 

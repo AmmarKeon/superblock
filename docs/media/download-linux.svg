@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="112" viewBox="0 0 460 112">
+  <rect x="1.5" y="1.5" width="457" height="109" rx="22" fill="#1a1a19" stroke="#3a3a37" stroke-width="3"/>
+  <g transform="translate(20 18) scale(0.594)"><rect width="128" height="128" rx="28" fill="#161615"/><path d="M20,80 v13 a44,25 0 0 0 88,0 v-13" fill="#1a1a19" stroke="#a1a1aa" stroke-width="6" stroke-linejoin="round"/><ellipse cx="64" cy="80" rx="44" ry="25" fill="#262624" stroke="#a1a1aa" stroke-width="6"/><path d="M20,46 v13 a44,25 0 0 0 88,0 v-13" fill="#1a1a19" stroke="#d4d3cf" stroke-width="6" stroke-linejoin="round"/><ellipse cx="64" cy="46" rx="44" ry="25" fill="#262624" stroke="#f0efec" stroke-width="6"/><path d="M66.2,38.6 L71.5,21.4 A44,25 0 0 1 107.1,41.0 L76.9,44.5 A13.2,7.5 0 0 0 66.2,38.6 Z" fill="#3987e5"/><ellipse cx="64" cy="46" rx="9" ry="5" fill="#161615"/></g>
+  <text x="112" y="46" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="20" fill="#a1a1aa">Download for</text>
+  <text x="112" y="80" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="32" font-weight="600" fill="#f0efec">Linux</text>
+  <text x="436" y="80" text-anchor="end" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="17" fill="#8f8e86">.AppImage, .deb or .rpm</text>
+</svg>

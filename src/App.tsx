@@ -18,7 +18,7 @@ import { Palette } from "./Palette";
 import { ScanDialog, excludeKey, lastScanKey, type LastScan, type ScanTarget } from "./components/ScanDialog";
 import { FolderMenu, TrashDialog, targetFrom, type FolderTarget } from "./components/FolderMenu";
 import { Customize } from "./components/Customize";
-import logo from "./assets/logo.svg";
+import logo from "./assets/logo-small.svg";
 
 type Phase = "home" | "scanning" | "ready";
 const VIEWS: readonly { id: string; label: string; widgets: WidgetDef[] }[] = [
@@ -69,6 +69,21 @@ function Shell() {
   useEffect(() => {
     api.drives().then(setDrives).catch((e) => setError(String(e)));
   }, []);
+
+  // Browser demo only: ?shot=<view|dialog|home>&mode=<folders mode>&open=<path> stages a screen
+  // on the made-up demo data, for README screenshots.
+  useEffect(() => {
+    if (inTauri || !drives.length || phase !== "home") return;
+    const q = new URLSearchParams(location.search);
+    const shot = q.get("shot");
+    if (!shot) return;
+    if (q.get("mode")) writePref("folders-mode", q.get("mode"));
+    if (q.get("rail") === "closed") setRailOpen(false);
+    if (shot === "dialog") return setAsking(allTarget);
+    if (shot === "home") return;
+    setView(shot);
+    startScan(allTarget, []);
+  }, [drives]);
 
   useEffect(() => {
     if (!toast) return;
@@ -221,7 +236,7 @@ function Shell() {
       {railOpen && (
         <aside className="rail">
           <div className="brand">
-            <img className="brand-logo" src={logo} width={24} height={24} alt="" />
+            <img className="brand-logo" src={logo} width={26} height={26} alt="" />
             <span style={{ flex: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Superblock</span>
             <button className="icon-btn" aria-label="Hide sidebar" title={`Hide sidebar (${modKey}+B)`} onClick={() => setRailOpen(false)}>
               <PanelLeftIcon />

@@ -40,6 +40,14 @@
     "publisher": "Superblock contributors",
     "copyright": "MIT License",
     "license": "MIT",
-    "licenseFile": "../LICENSE"
+    "licenseFile": "../LICENSE",
+    "windows": {
+      "nsis": {
+        "installMode": "both",
+        "installerIcon": "icons/icon.ico",
+        "startMenuFolder": "Superblock",
+        "displayLanguageSelector": false
+      }
+    }
   }
 }

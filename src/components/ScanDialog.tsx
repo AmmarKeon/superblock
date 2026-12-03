@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Dialog } from "@astryxdesign/core/Dialog";
 import { Button } from "@astryxdesign/core/Button";
 import { Hub, Loupe, Drawer } from "@lucasmarkes/hairline/react";
@@ -27,6 +28,12 @@ export function ScanDialog({
   onClose: () => void;
   onConfirm: (roots: string[], exclude: string[]) => void;
 }) {
+  // Focus Scan, not Cancel, so Enter starts the scan.
+  const scanRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const t = setTimeout(() => scanRef.current?.focus(), 50);
+    return () => clearTimeout(t);
+  }, []);
   const [exclude, setExclude] = usePref<string[]>(excludeKey(target.key), []);
   const [last] = usePref<LastScan | null>(lastScanKey(target.key), null);
   const ds = drives.filter((d) => target.roots.includes(d.root));
@@ -111,7 +118,7 @@ export function ScanDialog({
 
         <div className="dialog-actions">
           <Button label="Cancel" variant="secondary" onClick={onClose} />
-          <Button label="Scan" variant="primary" type="submit" />
+          <Button ref={scanRef} label="Scan" variant="primary" type="submit" />
         </div>
       </form>
     </Dialog>

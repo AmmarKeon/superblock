@@ -220,16 +220,21 @@ export function ExtScatter({ exts }: { exts: Ext[] }) {
               <rect x={pad.l} y={pad.t} width={iw} height={ih} />
             </clipPath>
           </defs>
-          {Array.from({ length: ly.max - ly.min + 1 }, (_, i) => ly.min + i)
-            .filter((e) => e % 3 === 0 || ly.max - ly.min < 7)
-            .map((e) => (
-              <g key={`y${e}`}>
-                <line className="grid-line" x1={pad.l} x2={width - pad.r} y1={y(10 ** e)} y2={y(10 ** e)} />
-                <text x={pad.l - 8} y={y(10 ** e) + 4} textAnchor="end">
-                  {bytes(10 ** e, 2)}
-                </text>
-              </g>
-            ))}
+          {/* Round binary sizes (1 KB, 10 KB, … 1 GB, 10 GB) so labels never read "931.3 GB". */}
+          {(() => {
+            const all: number[] = [];
+            for (let u = 0; u <= 5; u++) for (const m of [1, 10, 100]) all.push(1024 ** u * m);
+            const inRange = all.filter((v) => Math.log10(v) >= ly.min && Math.log10(v) <= ly.max);
+            const step = Math.max(1, Math.ceil(inRange.length / 6));
+            return inRange.filter((_, i) => i % step === 0);
+          })().map((v) => (
+            <g key={`y${v}`}>
+              <line className="grid-line" x1={pad.l} x2={width - pad.r} y1={y(v)} y2={y(v)} />
+              <text x={pad.l - 8} y={y(v) + 4} textAnchor="end">
+                {bytes(v)}
+              </text>
+            </g>
+          ))}
           {Array.from({ length: lx.max - lx.min + 1 }, (_, i) => lx.min + i).map((e) => (
             <text key={`x${e}`} x={x(10 ** e)} y={h - 10} textAnchor="middle">
               {compact(10 ** e)}
