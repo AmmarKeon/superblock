@@ -1,0 +1,4 @@
+# Only applies to the GNU toolchain (the project-local one in ./dependencies).
+# Use Rust's bundled MinGW linker instead of whatever gcc is on PATH.
+[target.x86_64-pc-windows-gnu]
+rustflags = ["-C", "link-self-contained=yes"]

@@ -1,0 +1,41 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Project-local Rust toolchain (see scripts/env.ps1)
+dependencies/
+
+# Rust build output
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# UI fixture made from your own scan (contains your folder names)
+public/fixture.json
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Personal agent skills and notes, not part of the app
+.claude/
+ui_and_animation_design_tips.txt

@@ -1,0 +1,569 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Button } from "@astryxdesign/core/Button";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { Plug, Query as QueryArt } from "@lucasmarkes/hairline/react";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { api, inTauri, type Detail, type FolderRow, type Mode, type Query, type Sort, type Summary } from "../lib/api";
+import { ago, bytes, int, pct } from "../lib/format";
+import { AGES, CATS } from "../lib/palette";
+import { fileManager, useShown, useUi, type WidgetDef } from "../lib/ui";
+import { usePref } from "../lib/prefs";
+import { SegBar, type Seg } from "../charts/SegBar";
+import { CatLegend } from "../components/ToggleLegend";
+import { folderAttrs } from "../components/FolderMenu";
+import { Art } from "../components/Art";
+
+export const FOLDERS_WIDGETS: WidgetDef[] = [
+  { id: "detail", label: "Folder details panel", group: "Lists" },
+  { id: "legend", label: "Colour legend", group: "Charts" },
+  { id: "d-figures", label: "Details: numbers", group: "Numbers" },
+  { id: "d-type", label: "Details: file types", group: "Charts" },
+  { id: "d-age", label: "Details: last modified", group: "Charts" },
+  { id: "d-children", label: "Details: subfolders", group: "Lists" },
+];
+
+type ColorBy = "type" | "age";
+/** "browse" walks the tree one level at a time, like a file manager; the others rank the whole scan. */
+type ShowMode = "browse" | Mode;
+
+function catSegs(f: FolderRow, hidden: number[]): Seg[] {
+  return CATS.map((c, i) => ({
+    value: hidden.includes(i) ? 0 : f.cat[i],
+    color: c.color,
+    tip: { title: c.name, rows: [["Size", bytes(f.cat[i])], ["Share", pct(f.cat[i], f.size)]] },
+  }));
+}
+
+function ageSegs(f: FolderRow): Seg[] {
+  return AGES.map((a, i) => ({
+    value: f.age[i],
+    color: a.color,
+    tip: { title: `Last modified ${a.name.toLowerCase()}`, rows: [["Size", bytes(f.age[i])], ["Share", pct(f.age[i], f.size)]] },
+  }));
+}
+
+const SORT_UNIT: Record<Sort, string> = { size: "", cold: "in old files", dormant: "dormant", files: "files", cat: "" };
+
+export function Folders({
+  summary,
+  scanId,
+  focus,
+  searchNonce,
+  rankInside,
+}: {
+  summary: Summary;
+  scanId: number;
+  focus: { id: number; nonce: number } | null;
+  searchNonce: number;
+  rankInside: { id: number; name: string; nonce: number } | null;
+}) {
+  const shown = useShown("folders");
+  const { hiddenCats } = useUi();
+  const [mode, setMode] = usePref<ShowMode>("folders-mode", "browse");
+  const browse = mode === "browse";
+  // The folder being browsed; 0 is the scan root.
+  const [cwd, setCwd] = useState(0);
+  const [cwdDetail, setCwdDetail] = useState<Detail | null>(null);
+  const [sort, setSort] = useState<Sort>("size");
+  const [cat, setCat] = useState(0);
+  const [depth, setDepth] = useState("any");
+  const [colorBy, setColorBy] = useState<ColorBy>("type");
+  const [search, setSearch] = useState("");
+  const [debounced, setDebounced] = useState("");
+  const [result, setResult] = useState<{ rows: FolderRow[]; matched: number; sum: number } | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  // Only the first render of a result set staggers in; refinements swap instantly.
+  const [stagger, setStagger] = useState(true);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(search), 150);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  useEffect(() => {
+    if (searchNonce) searchRef.current?.focus();
+  }, [searchNonce]);
+
+  /** Go into a folder (browse mode). */
+  const enter = (id: number) => {
+    setMode("browse");
+    setCwd(id);
+    setSelected(null);
+    setSearch("");
+    setDebounced("");
+  };
+
+  useEffect(() => {
+    if (focus) enter(focus.id);
+  }, [focus]);
+
+  useEffect(() => {
+    if (rankInside) enter(rankInside.id);
+  }, [rankInside]);
+
+  // A new scan starts browsing from its root again.
+  useEffect(() => {
+    setCwd(0);
+    setSelected(null);
+  }, [scanId]);
+
+  useEffect(() => {
+    if (!browse) return;
+    let live = true;
+    api
+      .detail(cwd)
+      .then((d) => live && setCwdDetail(d))
+      .catch(() => live && setCwdDetail(null));
+    return () => {
+      live = false;
+    };
+  }, [browse, cwd, scanId]);
+
+  const goUp = () => {
+    const crumbs = cwdDetail?.crumbs ?? [];
+    if (cwd !== 0 && crumbs.length) enter(crumbs[crumbs.length - 1].id);
+  };
+
+  useEffect(() => {
+    if (!browse) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest("input, textarea, select, dialog")) return;
+      if (e.key === "Backspace" || (e.altKey && e.key === "ArrowLeft")) {
+        e.preventDefault();
+        goUp();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const query: Query = useMemo(
+    () =>
+      browse
+        ? {
+            // One level below the current folder; a search looks through everything below it.
+            mode: "total",
+            sort,
+            cat: sort === "cat" ? cat : undefined,
+            within: cwd,
+            min_depth: 1,
+            max_depth: debounced ? undefined : 1,
+            search: debounced || undefined,
+            limit: 1000,
+          }
+        : {
+            mode,
+            sort,
+            cat: sort === "cat" ? cat : undefined,
+            max_depth: depth === "any" ? undefined : Number(depth),
+            min_depth: 1,
+            search: debounced || undefined,
+            limit: 300,
+          },
+    [browse, mode, sort, cat, depth, debounced, cwd],
+  );
+
+  useEffect(() => {
+    let live = true;
+    api
+      .top(query)
+      .then((r) => {
+        if (!live) return;
+        setError(null);
+        setResult({ rows: r.rows, matched: r.matched, sum: r.matched_key_sum });
+        setSelected((s) => (s != null && r.rows.some((x) => x.id === s) ? s : browse ? null : (r.rows[0]?.id ?? null)));
+      })
+      .catch((e) => live && setError(String(e)));
+    return () => {
+      live = false;
+    };
+  }, [query, scanId, retry]);
+
+  useEffect(() => {
+    if (result) {
+      const t = setTimeout(() => setStagger(false), 900);
+      return () => clearTimeout(t);
+    }
+  }, [result]);
+
+  // The details panel shows the picked folder, or in browse mode the folder you are in.
+  const detailId = selected ?? (browse ? cwd : null);
+  useEffect(() => {
+    if (detailId == null) return setDetail(null);
+    let live = true;
+    api
+      .detail(detailId)
+      .then((d) => live && setDetail(d))
+      .catch(() => live && setDetail(null));
+    return () => {
+      live = false;
+    };
+  }, [detailId, scanId]);
+
+  const rows = result?.rows ?? [];
+  const cwdSize = cwdDetail?.folder.size ?? summary.total;
+  const open = (f: FolderRow) => (browse && f.children > 0 ? enter(f.id) : setSelected(f.id));
+  // Loose files directly in the browsed folder, shown as their own row, sorted in with the folders.
+  const filesHere = browse && !debounced && sort === "size" && cwdDetail ? cwdDetail.folder.own_size : 0;
+  const firstSmaller = rows.findIndex((r) => r.key < filesHere);
+  const filesHereAt = filesHere > 0 ? (firstSmaller < 0 ? rows.length : firstSmaller) : -1;
+  // Every bar shares one scale: the biggest row, folder or loose files.
+  const topKey = Math.max(rows[0]?.key ?? 0, filesHere) || 1;
+  const fmtKey = (f: FolderRow) => (sort === "files" ? int(f.key) : bytes(f.key));
+
+  const onListKey = (e: React.KeyboardEvent) => {
+    if (!rows.length) return;
+    const at = Math.max(0, rows.findIndex((r) => r.id === selected));
+    const next =
+      e.key === "ArrowDown" ? Math.min(rows.length - 1, at + 1)
+      : e.key === "ArrowUp" ? Math.max(0, at - 1)
+      : e.key === "Home" ? 0
+      : e.key === "End" ? rows.length - 1
+      : null;
+    if (next == null) return;
+    e.preventDefault();
+    setSelected(rows[next].id);
+    listRef.current?.querySelectorAll<HTMLElement>("[role=option]")[next]?.focus();
+  };
+
+  const FilesHereRow = () =>
+    cwdDetail ? (
+      <div className="row files-here" style={{ animation: "none" }} {...folderAttrs(cwdDetail.folder, bytes(filesHere))}>
+        <span className="rank" />
+        <span className="who">
+          <span className="n muted">Files in this folder</span>
+          <span className="p files-count num">{int(cwdDetail.folder.own_files)} files, not in any subfolder</span>
+        </span>
+        <span className="barcell">
+          <span className="sizebar" style={{ width: `${Math.max(2, (filesHere / topKey) * 100)}%`, background: "#4a4945", borderRadius: 4 }} />
+        </span>
+        <span className="size">{bytes(filesHere)}</span>
+        <span className="share">{pct(filesHere, cwdSize)}</span>
+      </div>
+    ) : null;
+
+  const showDetail = shown("detail");
+
+  return (
+    <div className={`folders-layout${showDetail ? "" : " no-detail"}`}>
+      <div style={{ minWidth: 0 }}>
+        <div className="controls">
+          <div>
+            <span className="control-label">Show</span>
+            <SegmentedControl label="Show" size="sm" value={mode} onChange={(v) => setMode(v as ShowMode)}>
+              <SegmentedControlItem value="browse" label="Browse" />
+              <SegmentedControlItem value="hotspot" label="Hotspots" />
+              <SegmentedControlItem value="total" label="All folders" />
+              <SegmentedControlItem value="own" label="Direct files" />
+            </SegmentedControl>
+          </div>
+          <div>
+            <span className="control-label">Rank by</span>
+            <SegmentedControl label="Rank by" size="sm" value={sort} onChange={(v) => setSort(v as Sort)}>
+              <SegmentedControlItem value="size" label="Size" />
+              <SegmentedControlItem value="dormant" label="Dormant" />
+              <SegmentedControlItem value="cold" label="Old files" />
+              <SegmentedControlItem value="files" label="Files" />
+              <SegmentedControlItem value="cat" label="Type" />
+            </SegmentedControl>
+          </div>
+          {sort === "cat" && (
+            <div>
+              <label className="control-label" htmlFor="type-select">
+                Type
+              </label>
+              <select id="type-select" className="native-select" value={cat} onChange={(e) => setCat(Number(e.target.value))}>
+                {CATS.map((c, i) => (
+                  <option key={c.name} value={i}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          {!browse && <div>
+            <span className="control-label">Depth</span>
+            <SegmentedControl label="Depth" size="sm" value={depth} onChange={setDepth}>
+              <SegmentedControlItem value="any" label="Any" />
+              <SegmentedControlItem value="1" label="1" />
+              <SegmentedControlItem value="2" label="≤2" />
+              <SegmentedControlItem value="4" label="≤4" />
+            </SegmentedControl>
+          </div>}
+          <div>
+            <span className="control-label">Colour</span>
+            <SegmentedControl label="Colour by" size="sm" value={colorBy} onChange={(v) => setColorBy(v as ColorBy)}>
+              <SegmentedControlItem value="type" label="Type" />
+              <SegmentedControlItem value="age" label="Age" />
+            </SegmentedControl>
+          </div>
+          <div className="search-box">
+            <span className="control-label">Search</span>
+            <TextInput ref={searchRef} label="Search folder names" isLabelHidden size="sm" value={search} onChange={setSearch} placeholder={browse && cwd !== 0 ? "Search in this folder" : "Folder name"} />
+          </div>
+        </div>
+
+        {browse && (
+          <nav className="path-bar" aria-label="Current folder">
+            {[...(cwdDetail?.crumbs ?? []), ...(cwdDetail ? [{ id: cwdDetail.folder.id, name: cwdDetail.folder.name }] : [])].map((c, i, all) => (
+              <span key={c.id} className="path-seg">
+                {i > 0 && <span className="faint">›</span>}
+                {i === all.length - 1 ? (
+                  <b>{c.name.replace(/[\\/]$/, "") || c.name}</b>
+                ) : (
+                  <button onClick={() => enter(c.id)}>
+                    {c.name.replace(/[\\/]$/, "") || c.name}
+                  </button>
+                )}
+              </span>
+            ))}
+          </nav>
+        )}
+
+        <div className="result-line num">
+          {result && (
+            <>
+              <span>
+                <b>{int(result.matched)}</b> folders
+              </span>
+              {browse ? (
+                <span>
+                  <b>{bytes(cwdSize)}</b> in total
+                </span>
+              ) : (
+                <span>
+                  <b>{sort === "files" ? int(result.sum) : bytes(result.sum)}</b> {SORT_UNIT[sort]}
+                </span>
+              )}
+              {browse && cwd !== 0 && (
+                <span className="faint">
+                  <kbd>Backspace</kbd> up
+                </span>
+              )}
+            </>
+          )}
+        </div>
+
+        {error && (
+          <div className="state-box">
+            <Art figure={Plug} width={90} label="An unplugged cable" plate="var(--bg)" />
+            <div className="error-line">{error}</div>
+            <button className="link-btn" onClick={() => setRetry((n) => n + 1)}>
+              Try again
+            </button>
+          </div>
+        )}
+        {!error && (
+          <div className="rows" role="listbox" aria-label="Folders" ref={listRef} onKeyDown={onListKey}>
+            {!result && Array.from({ length: 10 }, (_, i) => <div key={i} className="row-skel" />)}
+            {result && rows.length === 0 && (
+              <div className="state-box">
+                <Art figure={QueryArt} width={110} label="A query with no results" plate="var(--surface)" />
+                <span className="muted">{browse && !debounced ? "No subfolders" : "No folders match"}</span>
+              </div>
+            )}
+            {rows.map((f, i) => [
+              i === filesHereAt && <FilesHereRow key="files-here" />,
+              <button
+                key={f.id}
+                className="row"
+                role="option"
+                aria-selected={selected === f.id}
+                tabIndex={selected === f.id || (selected == null && i === 0) ? 0 : -1}
+                style={stagger ? ({ "--i": i } as React.CSSProperties) : { animation: "none" }}
+                onClick={() => open(f)}
+                onDoubleClick={() => !browse && enter(f.id)}
+                title={browse && f.children > 0 ? `Open ${f.name}` : undefined}
+                {...folderAttrs(f, fmtKey(f))}
+              >
+                <span className="rank">{i + 1}</span>
+                <span className="who">
+                  <span className="n">{f.name}</span>
+                  {f.path !== f.name && (
+                    <span className="p" title={f.path}>
+                      <bdi>{browse && !debounced ? `${int(f.children)} folders · ${int(f.files)} files` : f.path}</bdi>
+                    </span>
+                  )}
+                </span>
+                <span className="barcell">
+                  <span className="sizebar" style={{ width: `${Math.max(2, (f.key / topKey) * 100)}%` }}>
+                    <SegBar segs={colorBy === "type" ? catSegs(f, hiddenCats) : ageSegs(f)} height={10} total={colorBy === "type" ? undefined : f.size} />
+                  </span>
+                </span>
+                <span className="size">{fmtKey(f)}</span>
+                <span className="share">
+                  {sort === "files" ? pct(f.files, browse ? (cwdDetail?.folder.files ?? summary.files) : summary.files) : pct(f.key, browse ? cwdSize : summary.total)}
+                </span>
+              </button>,
+            ])}
+            {filesHereAt === rows.length && <FilesHereRow />}
+          </div>
+        )}
+        {shown("legend") &&
+          (colorBy === "type" ? (
+            <CatLegend />
+          ) : (
+            <div className="legend">
+              {AGES.map((c) => (
+                <span key={c.name}>
+                  <i className="swatch" style={{ background: c.color }} />
+                  {c.name}
+                </span>
+              ))}
+            </div>
+          ))}
+      </div>
+
+      {showDetail && (
+        <DetailPanel
+          detail={detail}
+          total={summary.total}
+          onSelect={(id) => (browse ? enter(id) : setSelected(id))}
+          onRankInside={(d) => enter(d.folder.id)}
+          canEnter={!browse || detail?.folder.id !== cwd}
+        />
+      )}
+    </div>
+  );
+}
+
+function DetailPanel({
+  detail,
+  total,
+  onSelect,
+  onRankInside,
+  canEnter,
+}: {
+  detail: Detail | null;
+  total: number;
+  onSelect: (id: number) => void;
+  onRankInside: (d: Detail) => void;
+  canEnter: boolean;
+}) {
+  const shown = useShown("folders");
+  const { hiddenCats } = useUi();
+  if (!detail)
+    return (
+      <aside className="panel detail" aria-busy="true">
+        <div className="skel" style={{ height: 44 }} />
+        <div className="skel" style={{ height: 96 }} />
+        <div className="skel" style={{ height: 40 }} />
+        <div className="skel" style={{ height: 40 }} />
+        <div className="skel" style={{ height: 180 }} />
+      </aside>
+    );
+  const f = detail.folder;
+  const kidMax = detail.children[0]?.size || 1;
+  const old = f.age[4] + f.age[5];
+  const dormant = f.newest > 0 && Date.now() / 1000 - f.newest > 365 * 86400;
+  const topCats = CATS.map((c, i) => ({ ...c, i, v: f.cat[i] }))
+    .filter((c) => c.v > 0 && !hiddenCats.includes(c.i))
+    .sort((a, b) => b.v - a.v)
+    .slice(0, 4);
+  return (
+    <aside className="panel detail" aria-label="Folder details" {...folderAttrs(f, bytes(f.size))}>
+      <div>
+        <nav className="crumbs" aria-label="Path">
+          {detail.crumbs.map((c, i) => (
+            <span key={c.id}>
+              {i > 0 && "› "}
+              <button onClick={() => onSelect(c.id)}>{c.name.replace(/[\\/]$/, "") || c.name}</button>
+            </span>
+          ))}
+        </nav>
+        <div className="detail-title">{f.name}</div>
+      </div>
+
+      {shown("d-figures") && (
+        <div className="mini-figs">
+          <div>
+            <div className="value">{bytes(f.size)}</div>
+            <div className="label">{pct(f.size, total)} of scan</div>
+          </div>
+          <div>
+            <div className="value">{int(f.files)}</div>
+            <div className="label">files</div>
+          </div>
+          <div>
+            <div className="value">{int(f.dirs)}</div>
+            <div className="label">subfolders</div>
+          </div>
+          <div>
+            <div className="value">{bytes(f.own_size)}</div>
+            <div className="label">directly inside</div>
+          </div>
+          <div title="Bytes in files unchanged for over a year">
+            <div className="value">{bytes(old)}</div>
+            <div className="label">old files 1y+</div>
+          </div>
+          <div title="Newest write to any file inside this folder">
+            <div className="value" style={{ fontSize: 15 }}>
+              {f.newest ? ago(f.newest) : "never"}
+            </div>
+            <div className="label">{dormant ? "dormant, newest change" : "newest change inside"}</div>
+          </div>
+        </div>
+      )}
+
+      {shown("d-type") && (
+        <div>
+          <h3 className="sub-h">File types</h3>
+          <SegBar segs={catSegs(f, hiddenCats)} height={14} />
+          <div className="legend">
+            {topCats.map((c) => (
+              <span key={c.name}>
+                <i className="swatch" style={{ background: c.color }} />
+                {c.name} <span className="num faint">{pct(c.v, f.size)}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {shown("d-age") && (
+        <div>
+          <h3 className="sub-h">Last modified</h3>
+          <SegBar segs={ageSegs(f)} height={14} />
+          <div className="legend">
+            {AGES.map((a, i) =>
+              f.age[i] / (f.size || 1) >= 0.05 ? (
+                <span key={a.name}>
+                  <i className="swatch" style={{ background: a.color }} />
+                  {a.short} <span className="num faint">{pct(f.age[i], f.size)}</span>
+                </span>
+              ) : null,
+            )}
+          </div>
+        </div>
+      )}
+
+      {shown("d-children") && detail.children.length > 0 && (
+        <div>
+          <h3 className="sub-h">
+            Subfolders <span className="num faint">{int(f.children)}</span>
+          </h3>
+          <div className="kids">
+            {detail.children.map((k) => (
+              <button key={k.id} className="kid" onClick={() => onSelect(k.id)} title={k.path} {...folderAttrs(k, bytes(k.size))}>
+                <span className="n">{k.name}</span>
+                <span className="v">{bytes(k.size)}</span>
+                <span className="b" style={{ width: `${Math.max(1, (k.size / kidMax) * 100)}%` }} />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="actions">
+        {inTauri && <Button label={`Show in ${fileManager}`} variant="primary" size="sm" onClick={() => revealItemInDir(f.path)} />}
+        {f.children > 0 && canEnter && <Button label="Open here" variant="secondary" size="sm" onClick={() => onRankInside(detail)} />}
+      </div>
+    </aside>
+  );
+}

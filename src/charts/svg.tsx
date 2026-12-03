@@ -1,0 +1,463 @@
+import { useMemo, useState } from "react";
+import { bytes, compact, date, int, pct, pctOf } from "../lib/format";
+import { CATS, SEQ } from "../lib/palette";
+import { useTip, useWidth } from "./tip";
+
+/** Clean tick values for a 0..max axis. */
+function ticks(max: number, count = 4): number[] {
+  if (max <= 0) return [0];
+  const raw = max / count;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? raw;
+  const out: number[] = [];
+  for (let v = 0; v <= max + step * 0.001; v += step) out.push(v);
+  return out;
+}
+
+/** Byte ticks on binary multiples so labels read "50 GB", not "53.7 GB". */
+function byteTicks(max: number, count = 4): number[] {
+  if (max <= 0) return [0];
+  const unit = 1024 ** Math.max(0, Math.floor(Math.log(max) / Math.log(1024)));
+  return ticks(max / unit, count).map((t) => t * unit);
+}
+
+const MONTH = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric" });
+
+// ───────────────────────────── Write timeline ─────────────────────────────
+
+export function Timeline({ months, span }: { months: number[]; span: number }) {
+  const [ref, width] = useWidth<HTMLDivElement>();
+  const { show, hide, node } = useTip();
+  const [hover, setHover] = useState<number | null>(null);
+  const data = useMemo(() => {
+    const now = new Date();
+    return months
+      .slice(0, span)
+      .map((v, i) => ({ v, d: new Date(now.getFullYear(), now.getMonth() - i, 1) }))
+      .reverse();
+  }, [months, span]);
+
+  const h = 220;
+  const pad = { l: 56, r: 8, t: 12, b: 26 };
+  const max = Math.max(1, ...data.map((d) => d.v));
+  const yt = byteTicks(max);
+  const top = yt[yt.length - 1] || max;
+  const iw = Math.max(0, width - pad.l - pad.r);
+  const slot = iw / Math.max(1, data.length);
+  const bw = Math.min(24, Math.max(1, slot - 2));
+  const y = (v: number) => pad.t + (h - pad.t - pad.b) * (1 - v / top);
+
+  return (
+    <div className="chart" ref={ref} style={{ minHeight: h }} onPointerLeave={() => (hide(), setHover(null))}>
+      {width > 0 && (
+        <svg width={width} height={h} role="img" aria-label="Bytes by month of last write">
+          {yt.map((t) => (
+            <g key={t}>
+              <line className="grid-line" x1={pad.l} x2={width - pad.r} y1={y(t)} y2={y(t)} />
+              <text x={pad.l - 8} y={y(t) + 4} textAnchor="end">
+                {t === 0 ? "0" : bytes(t, 2)}
+              </text>
+            </g>
+          ))}
+          {data.map((d, i) => {
+            const x = pad.l + i * slot + (slot - bw) / 2;
+            const top = y(d.v);
+            const bh = Math.max(0, h - pad.b - top);
+            const r = Math.min(4, bw / 2, bh);
+            return (
+              <g key={i}>
+                {bh > 0 && (
+                  <path
+                    d={`M${x},${h - pad.b} V${top + r} Q${x},${top} ${x + r},${top} H${x + bw - r} Q${x + bw},${top} ${x + bw},${top + r} V${h - pad.b} Z`}
+                    fill={SEQ}
+                    opacity={hover === null || hover === i ? 1 : 0.45}
+                  />
+                )}
+                <rect
+                  x={pad.l + i * slot}
+                  y={pad.t}
+                  width={slot}
+                  height={h - pad.t - pad.b}
+                  fill="transparent"
+                  onPointerMove={(e) => {
+                    setHover(i);
+                    show(e, { title: MONTH.format(d.d), rows: [["Last written", bytes(d.v)]] });
+                  }}
+                />
+              </g>
+            );
+          })}
+          {data.map((d, i) =>
+            d.d.getMonth() === 0 && (data.length <= 60 || d.d.getFullYear() % 2 === 0) ? (
+              <text key={`y${i}`} x={pad.l + i * slot + slot / 2} y={h - 8} textAnchor="middle">
+                {d.d.getFullYear()}
+              </text>
+            ) : null,
+          )}
+        </svg>
+      )}
+      {node}
+    </div>
+  );
+}
+
+// ───────────────────────────── Pareto / Lorenz ─────────────────────────────
+
+export function Pareto({ points, marks }: { points: [number, number][]; marks: number[] }) {
+  const [ref, width] = useWidth<HTMLDivElement>();
+  const { show, hide, node } = useTip();
+  const [hover, setHover] = useState<[number, number] | null>(null);
+  const h = 240;
+  const pad = { l: 40, r: 16, t: 12, b: 28 };
+  const iw = Math.max(0, width - pad.l - pad.r);
+  const ih = h - pad.t - pad.b;
+  // log x from 0.01 % to 100 %
+  const x = (p: number) => pad.l + ((Math.log10(Math.max(p, 0.01)) + 2) / 4) * iw;
+  const y = (p: number) => pad.t + ih * (1 - p / 100);
+  const pts = points.filter((p) => p[0] >= 0.01);
+  const line = pts.map((p, i) => `${i ? "L" : "M"}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join("");
+  const area = pts.length ? `${line}L${x(100)},${y(0)}L${x(pts[0][0])},${y(0)}Z` : "";
+
+  return (
+    <div
+      className="chart"
+      ref={ref}
+      style={{ minHeight: h }}
+      onPointerLeave={() => (hide(), setHover(null))}
+      onPointerMove={(e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        const px = e.clientX - rect.left;
+        let best = pts[0];
+        for (const p of pts) if (Math.abs(x(p[0]) - px) < Math.abs(x(best[0]) - px)) best = p;
+        if (!best) return;
+        setHover(best);
+        show(e, {
+          title: `Top ${pctOf(best[0])} of folders`,
+          rows: [["hold", `${best[1].toFixed(1)}% of bytes`]],
+        });
+      }}
+    >
+      {width > 0 && (
+        <svg width={width} height={h} role="img" aria-label="Share of bytes held by the largest folders">
+          {[0, 25, 50, 75, 100].map((t) => (
+            <g key={t}>
+              <line className="grid-line" x1={pad.l} x2={width - pad.r} y1={y(t)} y2={y(t)} />
+              <text x={pad.l - 8} y={y(t) + 4} textAnchor="end">
+                {t}%
+              </text>
+            </g>
+          ))}
+          {[0.01, 0.1, 1, 10, 100].map((t) => (
+            <text key={t} x={x(t)} y={h - 8} textAnchor="middle">
+              {t}%
+            </text>
+          ))}
+          <path d={area} fill={SEQ} opacity={0.1} />
+          <path d={line} fill="none" stroke={SEQ} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+          {[50, 80].map((target, i) => {
+            const mx = x(marks[i === 0 ? 0 : 1]);
+            return (
+              <g key={target}>
+                <line x1={mx} x2={mx} y1={y(target)} y2={y(0)} stroke="#5b5a55" strokeWidth={1} />
+                <circle cx={mx} cy={y(target)} r={4} fill={SEQ} stroke="var(--surface)" strokeWidth={2} />
+                <text x={mx + 8} y={y(target) + 14} style={{ fill: "var(--ink-2)" }}>
+                  {target}% of bytes
+                </text>
+              </g>
+            );
+          })}
+          {hover && <circle cx={x(hover[0])} cy={y(hover[1])} r={5} fill={SEQ} stroke="var(--surface)" strokeWidth={2} />}
+        </svg>
+      )}
+      {node}
+    </div>
+  );
+}
+
+// ───────────────────────────── Extension scatter ─────────────────────────────
+
+type Ext = { ext: string; cat: number; bytes: number; count: number };
+
+export function ExtScatter({ exts }: { exts: Ext[] }) {
+  const [ref, width] = useWidth<HTMLDivElement>();
+  const { show, hide, node } = useTip();
+  const [hover, setHover] = useState<string | null>(null);
+  const h = 340;
+  const pad = { l: 60, r: 16, t: 12, b: 30 };
+  const iw = Math.max(0, width - pad.l - pad.r);
+  const ih = h - pad.t - pad.b;
+  const pts = exts.filter((e) => e.bytes > 0 && e.count > 0);
+
+  // A scatter can only separate three hues (all-pairs CVD rule): the three largest
+  // categories keep their colour, everything else is grey.
+  const catBytes = new Map<number, number>();
+  for (const e of pts) catBytes.set(e.cat, (catBytes.get(e.cat) ?? 0) + e.bytes);
+  const colored = [...catBytes.entries()].filter(([c]) => c !== 8).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c]) => c);
+  const colorOf = (c: number) => (colored.includes(c) ? CATS[c].color : "#6f6e69");
+
+  const lx = { min: 0, max: Math.ceil(Math.log10(Math.max(10, ...pts.map((p) => p.count)))) };
+  const ly = {
+    min: Math.floor(Math.log10(Math.max(1, Math.min(...pts.map((p) => p.bytes))))),
+    max: Math.ceil(Math.log10(Math.max(10, ...pts.map((p) => p.bytes)))),
+  };
+  const x = (v: number) => pad.l + ((Math.log10(v) - lx.min) / (lx.max - lx.min || 1)) * iw;
+  const y = (v: number) => pad.t + ih * (1 - (Math.log10(v) - ly.min) / (ly.max - ly.min || 1));
+  const clipId = "scatter-clip";
+
+  // Lines of equal average file size: bytes = count × avg.
+  const guides = [1024, 1024 ** 2, 1024 ** 3].filter((avg) => {
+    const yAtMin = Math.log10(avg);
+    return yAtMin < ly.max;
+  });
+
+  return (
+    <div className="chart" ref={ref} style={{ minHeight: pts.length ? h : undefined }} onPointerLeave={() => (hide(), setHover(null))}>
+      {pts.length === 0 && <div className="empty">No files with sizes to plot.</div>}
+      {width > 0 && pts.length > 0 && (
+        <svg width={width} height={h} role="img" aria-label="File extensions by count and total size">
+          <defs>
+            <clipPath id={clipId}>
+              <rect x={pad.l} y={pad.t} width={iw} height={ih} />
+            </clipPath>
+          </defs>
+          {Array.from({ length: ly.max - ly.min + 1 }, (_, i) => ly.min + i)
+            .filter((e) => e % 3 === 0 || ly.max - ly.min < 7)
+            .map((e) => (
+              <g key={`y${e}`}>
+                <line className="grid-line" x1={pad.l} x2={width - pad.r} y1={y(10 ** e)} y2={y(10 ** e)} />
+                <text x={pad.l - 8} y={y(10 ** e) + 4} textAnchor="end">
+                  {bytes(10 ** e, 2)}
+                </text>
+              </g>
+            ))}
+          {Array.from({ length: lx.max - lx.min + 1 }, (_, i) => lx.min + i).map((e) => (
+            <text key={`x${e}`} x={x(10 ** e)} y={h - 10} textAnchor="middle">
+              {compact(10 ** e)}
+            </text>
+          ))}
+          <g clipPath={`url(#${clipId})`}>
+            {guides.map((avg) => (
+              <g key={avg}>
+                <line
+                  x1={x(1)}
+                  y1={y(avg)}
+                  x2={x(10 ** lx.max)}
+                  y2={y(avg * 10 ** lx.max)}
+                  stroke="#3a3a37"
+                  strokeWidth={1}
+                />
+              </g>
+            ))}
+          </g>
+          {guides.map((avg) => {
+            // label where the guide leaves the top or right edge
+            const cTop = 10 ** ly.max / avg;
+            const atTop = cTop <= 10 ** lx.max;
+            const gx = atTop ? x(cTop) : x(10 ** lx.max);
+            const gy = atTop ? y(10 ** ly.max) : y(avg * 10 ** lx.max);
+            return (
+              <text key={avg} x={gx - 4} y={gy + 14} textAnchor="end">
+                {bytes(avg)} avg
+              </text>
+            );
+          })}
+          {pts.map((p) => (
+            <circle
+              key={p.ext}
+              cx={x(p.count)}
+              cy={y(p.bytes)}
+              r={hover === p.ext ? 7 : 5}
+              fill={colorOf(p.cat)}
+              stroke="var(--surface)"
+              strokeWidth={2}
+              opacity={hover && hover !== p.ext ? 0.5 : 1}
+              pointerEvents="none"
+            />
+          ))}
+          {/* Invisible 12px hit targets on top, so small dots are easy to hover. */}
+          {pts.map((p) => (
+            <circle
+              key={`hit${p.ext}`}
+              cx={x(p.count)}
+              cy={y(p.bytes)}
+              r={12}
+              fill="transparent"
+              onPointerMove={(e) => {
+                setHover(p.ext);
+                show(e, {
+                  title: p.ext ? `.${p.ext}` : "No extension",
+                  rows: [
+                    ["Category", CATS[p.cat].name],
+                    ["Total", bytes(p.bytes)],
+                    ["Files", int(p.count)],
+                    ["Average", bytes(p.bytes / p.count)],
+                  ],
+                });
+              }}
+            />
+          ))}
+          {pts.slice(0, 8).map((p) => (
+            <text key={`l${p.ext}`} x={x(p.count) + 9} y={y(p.bytes) + 4} style={{ fill: "var(--ink-2)" }}>
+              {p.ext ? `.${p.ext}` : "none"}
+            </text>
+          ))}
+        </svg>
+      )}
+      <div className="legend">
+        {colored.map((c) => (
+          <span key={c}>
+            <i className="swatch" style={{ background: CATS[c].color }} />
+            {CATS[c].name}
+          </span>
+        ))}
+        <span>
+          <i className="swatch" style={{ background: "#6f6e69" }} />
+          Everything else
+        </span>
+        <span className="faint">x: file count · y: total size · both log scale</span>
+      </div>
+      {node}
+    </div>
+  );
+}
+
+// ───────────────────────────── Age × category heatmap ─────────────────────────────
+
+export function Heatmap({
+  rows,
+  cols,
+  values,
+}: {
+  rows: { name: string; color: string }[];
+  cols: { name: string; short: string }[];
+  values: number[][]; // [col][row]
+}) {
+  const { show, hide, node } = useTip();
+  const max = Math.max(1, ...values.flat());
+  const total = values.flat().reduce((a, b) => a + b, 0);
+  const shade = (v: number) => {
+    if (v <= 0) return { bg: "#1f1f1e", fg: "var(--ink-3)" };
+    const t = Math.sqrt(v / max); // sqrt: small cells still show, empty-ish ones stay dark
+    const mix = Math.round(12 + t * 88);
+    return { bg: `color-mix(in oklab, #86b6ef ${mix}%, #1f1f1e)`, fg: t > 0.62 ? "#0b0b0b" : "var(--ink)" };
+  };
+  return (
+    <div
+      style={{ display: "grid", gridTemplateColumns: `minmax(120px, 160px) repeat(${cols.length}, 1fr)`, gap: 2 }}
+      onPointerLeave={hide}
+    >
+      <div />
+      {cols.map((c) => (
+        <div key={c.name} style={{ fontSize: 12, color: "var(--ink-3)", textAlign: "center", paddingBottom: 6 }}>
+          {c.short}
+        </div>
+      ))}
+      {rows.map((r, ri) => (
+        <div key={r.name} style={{ display: "contents" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, paddingRight: 8 }}>
+            <i className="swatch" style={{ background: r.color }} />
+            <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.name}</span>
+          </div>
+          {cols.map((c, ci) => {
+            const v = values[ci]?.[ri] ?? 0;
+            const s = shade(v);
+            return (
+              <div
+                key={c.name}
+                className="num"
+                style={{
+                  background: s.bg,
+                  color: s.fg,
+                  borderRadius: 4,
+                  height: 34,
+                  display: "grid",
+                  placeItems: "center",
+                  fontSize: 12,
+                }}
+                onPointerMove={(e) =>
+                  show(e, {
+                    title: `${r.name}, ${c.name.toLowerCase()}`,
+                    rows: [
+                      ["Size", bytes(v)],
+                      ["Share of scan", pct(v, total)],
+                    ],
+                  })
+                }
+              >
+                {v / total >= 0.01 ? bytes(v, 2) : ""}
+              </div>
+            );
+          })}
+        </div>
+      ))}
+      {node}
+    </div>
+  );
+}
+
+// ───────────────────────────── Size over scans ─────────────────────────────
+
+export function HistoryLine({ history }: { history: { at: number; total: number }[] }) {
+  const [ref, width] = useWidth<HTMLDivElement>();
+  const { show, hide, node } = useTip();
+  const h = 200;
+  const pad = { l: 64, r: 16, t: 14, b: 26 };
+  const iw = Math.max(0, width - pad.l - pad.r);
+  const ih = h - pad.t - pad.b;
+  const minV = Math.min(...history.map((p) => p.total));
+  const maxV = Math.max(...history.map((p) => p.total));
+  const spread = Math.max(maxV - minV, maxV * 0.02, 1);
+  const lo = Math.max(0, minV - spread * 0.25);
+  const hi = maxV + spread * 0.25;
+  const t0 = history[0]?.at ?? 0;
+  const t1 = history[history.length - 1]?.at ?? 1;
+  const x = (t: number) => pad.l + (t1 === t0 ? iw / 2 : ((t - t0) / (t1 - t0)) * iw);
+  const y = (v: number) => pad.t + ih * (1 - (v - lo) / (hi - lo));
+  const path = history.map((p, i) => `${i ? "L" : "M"}${x(p.at)},${y(p.total)}`).join("");
+  const yt = [lo, (lo + hi) / 2, hi];
+  return (
+    <div className="chart" ref={ref} style={{ minHeight: h }} onPointerLeave={hide}>
+      {width > 0 && (
+        <svg width={width} height={h} role="img" aria-label="Scanned size over time">
+          {yt.map((t) => (
+            <g key={t}>
+              <line className="grid-line" x1={pad.l} x2={width - pad.r} y1={y(t)} y2={y(t)} />
+              <text x={pad.l - 8} y={y(t) + 4} textAnchor="end">
+                {bytes(t)}
+              </text>
+            </g>
+          ))}
+          <path d={path} fill="none" stroke={SEQ} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+          {history.map((p) => (
+            <circle key={`dot${p.at}`} cx={x(p.at)} cy={y(p.total)} r={4} fill={SEQ} stroke="var(--surface)" strokeWidth={2} pointerEvents="none" />
+          ))}
+          {history.map((p, i) => (
+            <circle
+              key={p.at}
+              cx={x(p.at)}
+              cy={y(p.total)}
+              r={12}
+              fill="transparent"
+              onPointerMove={(e) =>
+                show(e, {
+                  title: date(p.at),
+                  rows: [
+                    ["Scanned", bytes(p.total)],
+                    ...(i > 0 ? [["Change", `${p.total >= history[i - 1].total ? "+" : "−"}${bytes(Math.abs(p.total - history[i - 1].total))}`] as [string, string]] : []),
+                  ],
+                })
+              }
+            />
+          ))}
+          <text x={pad.l} y={h - 8}>
+            {date(t0)}
+          </text>
+          <text x={width - pad.r} y={h - 8} textAnchor="end">
+            {date(t1)}
+          </text>
+        </svg>
+      )}
+      {node}
+    </div>
+  );
+}
