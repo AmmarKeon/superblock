@@ -138,7 +138,7 @@ Anywhere a folder appears, in lists, charts, the details panel or the growth lis
 | --- | --- |
 | Windows 10 / 11 (x64) | Tested. `.exe` (NSIS) and `.msi` installers |
 | macOS 11+ (Apple Silicon and Intel) | Builds in CI, not yet tested by hand. `.dmg` |
-| Linux (x64, Ubuntu 22.04+, Fedora 36+ and similar) | Builds in CI, not yet tested by hand. `.AppImage`, `.deb`, `.rpm` |
+| Linux (x64, Ubuntu 22.04+, Fedora 36+, Arch and similar) | AppImage run by hand on an Arch system (kernel 7.3, WebKitGTK 2.54): scans, ranks and renders. `.deb` / `.rpm` not yet exercised by hand |
 
 ## Build from source
 
