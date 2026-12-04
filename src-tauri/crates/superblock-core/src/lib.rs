@@ -8,5 +8,6 @@ pub mod fs_unix;
 pub mod fs_win;
 pub mod fsys;
 pub mod history;
+pub mod opened;
 pub mod query;
 pub mod scan;

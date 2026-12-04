@@ -245,6 +245,8 @@ mod tests {
             months: vec![0; MONTHS],
             months_older: 0,
             age_cat: [[0; CATS]; AGES],
+            used_age_cat: [[0; CATS]; AGES],
+            used_sources: Vec::new(),
             cloud_bytes: 0,
             cloud_files: 0,
             denied: 0,
