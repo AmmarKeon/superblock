@@ -9,6 +9,7 @@ import { modKey, trashName, UiProvider, useUi, type DetailLevel, type WidgetDef 
 import { PanelLeftIcon, PencilIcon, SettingsIcon } from "./lib/icons";
 import { Settings } from "./settings/Settings";
 import { UpdateBanner } from "./components/UpdateBanner";
+import { checkForUpdates } from "./lib/updater";
 import { Home } from "./views/Home";
 import { Scanning } from "./views/Scanning";
 import { Overview, OVERVIEW_WIDGETS } from "./views/Overview";
@@ -271,6 +272,7 @@ function Shell() {
     if (id === "rescan") rescan();
     else if (id === "pick") pickFolder();
     else if (id === "settings") setSettingsOpen(true);
+    else if (id === "update") void checkForUpdates("palette");
     else if (id === "all") openTarget(allTarget);
     else if (kind === "view") setView(arg);
     else if (kind === "scan") {
@@ -362,7 +364,7 @@ function Shell() {
       )}
 
       <main className="main">
-        <UpdateBanner />
+        <UpdateBanner scanning={phase === "scanning"} />
         {!railOpen && (
           <button className="icon-btn rail-toggle" aria-label="Show sidebar" title={`Show sidebar (${modKey}+B)`} onClick={() => setRailOpen(true)}>
             <PanelLeftIcon />

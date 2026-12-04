@@ -25,6 +25,7 @@
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": "all",
     "category": "Utility",
     "shortDescription": "Every folder on every drive, ranked biggest to smallest",
@@ -63,6 +64,15 @@
         "installerIcon": "icons/icon.ico",
         "startMenuFolder": "Superblock",
         "displayLanguageSelector": false
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDY1RDRGNkEzRDMyM0VBMjkKUldRcDZpUFRvL2JVWmNqVUM5WWEvenFINk0xdWJUNFk0MFpRblJ6V1c0dXg1WTZQSzBBTHVvSk4K",
+      "endpoints": ["https://github.com/AmmarKeon/superblock/releases/latest/download/latest.json"],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }
