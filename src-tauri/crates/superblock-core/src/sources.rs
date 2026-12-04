@@ -439,9 +439,9 @@ pub fn group(r: &Record) -> Option<(Key, String)> {
 
 /// Reads the sources of the files directly inside `dir`, at most `cap` of them.
 /// Cloud-only files are never touched (opening them could download them).
-pub fn read_folder(dir: &str, cap: usize, cancel: &AtomicBool) -> FolderSources {
+pub fn read_folder(devs: &fsys::Devices, dir: &str, cap: usize, cancel: &AtomicBool) -> FolderSources {
     let mut out = FolderSources::default();
-    let Ok(entries) = fsys::list_dir(dir, 0) else { return out };
+    let Ok(entries) = devs.list_dir(dir, devs.device_of(dir)) else { return out };
     let mut path = String::with_capacity(dir.len() + 64);
     for e in entries.into_iter().filter(|e| e.kind == EntryKind::File) {
         if out.checked as usize >= cap {
@@ -533,12 +533,13 @@ pub fn pass_folders(scan: &Scan, already: &Index) -> Vec<(u32, String)> {
 /// Reads every folder in `folders` in parallel, handing each result to `sink` as it is
 /// read. Stops early when `progress.cancel` is set.
 pub fn run_pass(folders: &[(u32, String)], progress: &PassProgress, sink: &Mutex<Index>) {
+    let devs = fsys::Devices::new();
     progress.folders_total.store(folders.len() as u64, Relaxed);
     folders.par_iter().for_each(|(id, path)| {
         if progress.cancel.load(Relaxed) {
             return;
         }
-        let r = read_folder(path, usize::MAX, &progress.cancel);
+        let r = read_folder(&devs, path, usize::MAX, &progress.cancel);
         progress.files_checked.fetch_add(r.checked as u64, Relaxed);
         progress.found.fetch_add(r.files.len() as u64, Relaxed);
         progress.folders_done.fetch_add(1, Relaxed);
@@ -888,7 +889,7 @@ mod tests {
             let r = read(&path).expect("source recorded");
             assert_eq!(r.url.as_deref(), Some("https://dl.example.co.uk/setup.zip?t=1"));
             assert_eq!(r.referrer.as_deref(), Some("https://example.co.uk/"));
-            let f = read_folder(dir.to_str().unwrap(), FOLDER_CAP, &AtomicBool::new(false));
+            let f = read_folder(&fsys::Devices::new(), dir.to_str().unwrap(), FOLDER_CAP, &AtomicBool::new(false));
             assert_eq!((f.checked, f.files.len()), (1, 1));
             assert_eq!(f.files[0].key.name, "example.co.uk");
             assert_eq!(f.files[0].host, "dl.example.co.uk");
@@ -915,7 +916,7 @@ mod tests {
         assert_eq!(read(&path), None, "a fresh file has no source");
         // Alternate data streams are only on NTFS/ReFS; skip quietly elsewhere.
         if std::fs::write(format!("{path}:Zone.Identifier"), "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=https://dl.example.co.uk/setup.zip?t=1\r\n").is_ok() {
-            let f = read_folder(dir.to_str().unwrap(), FOLDER_CAP, &AtomicBool::new(false));
+            let f = read_folder(&fsys::Devices::new(), dir.to_str().unwrap(), FOLDER_CAP, &AtomicBool::new(false));
             assert_eq!((f.checked, f.files.len()), (1, 1));
             assert_eq!(f.files[0].key.name, "example.co.uk");
             assert_eq!(f.files[0].url.as_deref(), Some("https://dl.example.co.uk/setup.zip?t=1"));

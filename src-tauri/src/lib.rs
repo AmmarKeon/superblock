@@ -335,7 +335,7 @@ async fn sources_for_folder(app: AppHandle, id: u32) -> Result<dl::SourceList, S
         if let Some(path) = path {
             if !index.lock().folders.contains_key(&id) {
                 // Read without holding any lock: other queries keep answering meanwhile.
-                let read = dl::read_folder(&path, dl::FOLDER_CAP, &AtomicBool::new(false));
+                let read = dl::read_folder(&fsys::Devices::new(), &path, dl::FOLDER_CAP, &AtomicBool::new(false));
                 index.lock().folders.insert(id, read);
             }
         }
