@@ -255,7 +255,7 @@ export function Folders({
           <span className="p files-count num">{plural(cwdDetail.folder.own_files, "file")}, not in any subfolder</span>
         </span>
         <span className="barcell">
-          <span className="sizebar" style={{ width: `${Math.max(2, (filesHere / topKey) * 100)}%`, background: "#4a4945", borderRadius: 4 }} />
+          <span className="sizebar" style={{ width: `${Math.max(2, (filesHere / topKey) * 100)}%`, background: "var(--files-here)", borderRadius: 4 }} />
         </span>
         <span className="size">{bytes(filesHere)}</span>
         <span className="share">{pct(filesHere, cwdSize)}</span>
