@@ -142,7 +142,7 @@ The [docs](docs/README.md) cover every tab, control and number in detail: [conce
 | --- | --- |
 | Windows 10 / 11 (x64) | Tested. `.exe` (NSIS) and `.msi` installers |
 | macOS 11+ (Apple Silicon and Intel) | Builds in CI, not yet tested by hand. `.dmg` |
-| Linux (x64, Ubuntu 22.04+, Fedora 36+ and similar) | Builds in CI, not yet tested by hand. `.AppImage`, `.deb`, `.rpm` |
+| Linux (x64, Ubuntu 22.04+, Fedora 36+, Arch and similar) | AppImage tested by hand; `.deb` and `.rpm` not yet. See [platforms](docs/platforms.md) |
 
 ## Build from source
 

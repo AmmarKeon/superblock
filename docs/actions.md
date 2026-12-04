@@ -37,7 +37,7 @@ When you confirm:
 
 1. The folder is moved to the Recycle Bin (Windows) or Trash (macOS, Linux) through the system's own mechanism. **It is never deleted permanently.** You can restore it from there as usual.
 2. The folder and everything inside it are removed from the scan results, and every parent's size, file count, types and ages drop by the same amount.
-3. Every tab refreshes at once: totals, charts, rankings and the Overview. No rescan is needed. One exception: the file-type and age breakdowns (the Types tab, the timeline, and the heatmap) still include the trashed folder's bytes until the next scan, because the per-file details behind them aren't kept after scanning.
+3. Every tab refreshes at once: totals, charts, rankings and the Overview. No rescan is needed. The file-type and age breakdowns (the Types tab, the timeline and the heatmap) update too: just before moving the folder, Superblock reads it once more (sizes and dates only, never contents) to know what to take off them. That read happens in the background, so the window stays responsive while a large folder moves.
 4. A toast confirms: *Old renders moved to the Recycle Bin*.
 
 If it fails, for example because a file inside is open in another program or you lack permission, the dialog stays open and shows the system's error. Nothing is removed from the results. Close the other program and try again, or cancel.
@@ -46,6 +46,8 @@ Things to know:
 
 - **Free space doesn't change until you empty the Recycle Bin.** Moving to the bin only moves the files. The scan results show the folder gone; the drive's free space in the sidebar won't rise until you empty the bin.
 - **Very large folders on Windows** may be too big for the Recycle Bin, which has a size limit per drive. Superblock asks Windows to recycle without showing any dialog, so Windows refuses rather than deleting permanently, and the error appears in the confirmation. Delete it yourself in Explorer if that's what you want, or raise the Recycle Bin's size limit in its properties.
+- **A folder that changed since the scan.** If the folder's size on disk differs from the scanned size by more than 5%, the file-type and age breakdowns are left as they were, because taking off the new contents would skew unrelated folders. They catch up on the next scan. Sizes, counts and rankings update either way.
+- **Hard links** (macOS, Linux): a file with another link outside the trashed folder can be taken off the file-type and age breakdowns twice. Rare; the next scan corrects it.
 - **Growth** keeps comparing the two scans as they were. Rescan to see the deletion there.
 - **Network drives** often have no Recycle Bin. Moving fails with an error rather than deleting permanently.
 

@@ -4,7 +4,7 @@
 |---|---|---|
 | Windows 10 / 11, x64 | Tested by hand | `.exe` installer (NSIS), `.msi` |
 | macOS 11 or later, Apple Silicon and Intel | Built and checked in CI; not yet tested by hand | `.dmg` |
-| Linux x64 (Ubuntu 22.04+, Fedora 36+ and similar) | Built and checked in CI; not yet tested by hand | `.AppImage`, `.deb`, `.rpm` |
+| Linux x64 (Ubuntu 22.04+, Fedora 36+, Arch and similar) | Built and checked in CI; AppImage tested by hand, `.deb` and `.rpm` not yet | `.AppImage`, `.deb`, `.rpm` |
 
 The interface, the tabs and the numbers work the same everywhere. What differs is how drives are found and listed.
 
@@ -29,8 +29,9 @@ The interface, the tabs and the numbers work the same everywhere. What differs i
 
 ## Linux
 
-- **Drives**: real file systems from `/proc/mounts` (ext4, btrfs, xfs, NTFS, exFAT and so on); pseudo file systems like `proc`, `sysfs`, `tmpfs` and `devtmpfs` are left out.
+- **Drives**: real file systems from `/proc/mounts` (ext4, btrfs, xfs, NTFS, exFAT and so on), one row per disk; pseudo file systems like `proc`, `sysfs`, `tmpfs` and `devtmpfs` are left out. `/boot`, `/efi` and anything under them (the EFI system partition) aren't listed: they hold boot files, not your data.
 - **One file system per scan**: scanning `/` doesn't enter `/proc`, `/sys`, `/dev`, `/run`, network shares or other disks mounted inside.
+- **btrfs subvolumes**: `/home`, `/var/log` and other subvolumes of the same disk are part of the scan, so scanning `/` counts them as folders inside it. Each subvolume is counted once, at the first place it's mounted: a second mount of the same subvolume, the subvolumes seen again through a top-level mount (such as `/mnt/btrfs/@home`) and unmounted snapshots (snapper, Docker) are skipped.
 - **Hard links**: each file is counted once.
 - **Permissions**: run as your user, folders owned by root (`/root`, parts of `/var`) are *not readable*. That's expected.
 - **Trash** follows the freedesktop.org standard, so files appear in your desktop's Trash.
@@ -39,3 +40,5 @@ The interface, the tabs and the numbers work the same everywhere. What differs i
 - **Updates**: the AppImage carries update information for AppImageUpdate and Gear Lever (see [Getting started](getting-started.md#update)).
 
 The Linux build needs WebKitGTK 4.1 and glibc 2.35 or newer (Ubuntu 22.04 and later, Fedora 36 and later, and current rolling distributions). The AppImage bundles what it can.
+
+Tested by hand: the v1.0.0 AppImage on an Arch-based system (kernel 7.3, WebKitGTK 2.54) scans, ranks folders and shows every tab. The `.deb` and `.rpm` packages haven't been tried by hand yet.

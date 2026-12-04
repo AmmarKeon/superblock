@@ -256,7 +256,7 @@ function Shell() {
       setSummaryTracked(s);
       setScanId((n) => n + 1);
       refreshCached();
-      setToast(`${trashing.target.name} moved to the ${trashName}. Empty it to get the space back. File-type and age breakdowns refresh on the next scan.`);
+      setToast(`${trashing.target.name} moved to the ${trashName}. Empty it to get the space back.`);
       setTrashing(null);
     } catch (e) {
       setTrashing({ ...trashing, busy: false, error: String(e) });

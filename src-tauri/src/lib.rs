@@ -220,24 +220,75 @@ fn get_growth(state: State<'_, AppState>) -> Option<history::Growth> {
 
 /// Moves a scanned folder to the Recycle Bin / Trash (never a permanent delete),
 /// then takes it out of the scan so every view updates without rescanning.
+///
+/// Both the tally walk and the move touch the disk, so they run on the blocking
+/// pool: a sync command would run them on Tauri's main thread and freeze the
+/// window for as long as the folder takes to walk and move.
 #[tauri::command]
-fn trash_folder(state: State<'_, AppState>, id: u32) -> Result<query::Summary, String> {
-    // A completing scan replaces the whole result; mutating mid-scan would be overwritten.
-    if state.busy.load(Relaxed) {
-        return Err("A scan is running".to_string());
-    }
-    let path = with_scan(&state, |s| {
-        (id != 0 && (id as usize) < s.nodes.len() && !s.nodes[id as usize].removed).then(|| s.path_of(id))
-    })?
-    .ok_or("That folder is no longer in the scan")?;
-    trash::delete(&path).map_err(|e| format!("Could not move {path} to the trash: {e}"))?;
-    let key = state.current.read().clone().ok_or("No scan yet")?;
+async fn trash_folder(app: AppHandle, id: u32) -> Result<query::Summary, String> {
+    // Everything the blocking work needs is copied out of the scan first: the
+    // read guard must not live across the await, and `State` cannot be moved
+    // into another thread. The key is pinned too, so switching targets while the
+    // folder moves still updates the scan it came from.
+    let (key, path, scanned, scanned_at, exclude) = {
+        let state = app.state::<AppState>();
+        // A completing scan replaces the whole result; mutating mid-scan would be overwritten.
+        if state.busy.load(Relaxed) {
+            return Err("A scan is running".to_string());
+        }
+        let key = state.current.read().clone().ok_or("No scan yet")?;
+        let scans = state.scans.read();
+        let s = &scans.get(&key).ok_or("No scan yet")?.scan;
+        if id == 0 || id as usize >= s.nodes.len() || s.nodes[id as usize].removed {
+            return Err("That folder is no longer in the scan".into());
+        }
+        (key, s.path_of(id), s.nodes[id as usize].size, s.scanned_at, s.excluded.clone())
+    };
+    // Extensions, bytes by month, the age × type matrix and the cloud totals are
+    // global — nothing on a node can un-count them, so a folder that left the disk
+    // kept showing up in the Types, Age and Overview views. Tally it once, before
+    // it moves: one metadata walk of that folder, not a rescan of the root.
+    //
+    // The walk is bucketed against the scan's own `scanned_at`, never `now_unix()`:
+    // it rebuilds the same months[] and age buckets the scan filled, so a folder
+    // trashed after a month boundary still lands where the scan counted it.
+    //
+    // Exclusions are the scan's list for the same reason: a skipped folder inside
+    // this one was never added to the totals, so the tally must skip it too.
+    //
+    // Hard links: this walk dedups them against itself only, while the scan
+    // deduped across every root — a link whose twin sits outside this folder was
+    // counted under the twin's path, so its bytes can come off twice. Noted, not
+    // fixed: see `Scan::subtract_trashed`.
+    let walk_path = path.clone();
+    let tally = tauri::async_runtime::spawn_blocking(move || {
+        let gone = scan::run_at(std::slice::from_ref(&walk_path), &exclude, &scan::Progress::new(), scanned_at);
+        trash::delete(&walk_path)
+            .map_err(|e| format!("Could not move {walk_path} to the trash: {e}"))?;
+        Ok::<scan::Scan, String>(gone)
+    })
+    .await
+    .map_err(|e| format!("Could not move {path} to the trash: {e}"))??;
+
+    let state = app.state::<AppState>();
     let mut scans = state.scans.write();
     // Other targets that overlap the folder (All drives, its drive, a folder inside it)
     // still count it. Forget them, so opening one asks to scan instead of showing stale data.
     scans.retain(|k, c| k == &key || !c.scan.roots.iter().any(|r| overlaps(r, &path)));
     let s = &mut scans.get_mut(&key).ok_or("No scan yet")?.scan;
-    s.remove(id);
+    // A rescan can finish while the folder is being walked and moved; if the tree
+    // was replaced, this id no longer means this folder and the new scan is
+    // already right.
+    if (id as usize) < s.nodes.len() && !s.nodes[id as usize].removed && s.path_of(id) == path {
+        s.remove(id);
+        // If the folder changed size since the scan, the fresh tally is not what
+        // the scan counted; leave the totals alone rather than skew them.
+        if let Some(on_disk) = tally.nodes.first().map(|n| n.size) {
+            if scan::Scan::comparable_tally(scanned, on_disk) {
+                s.subtract_trashed(&tally);
+            }
+        }
+    }
     Ok(query::summary(s))
 }
 

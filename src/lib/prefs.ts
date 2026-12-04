@@ -36,6 +36,3 @@ export function usePref<T>(key: string, fallback: T) {
   );
   return [value, set] as const;
 }
-
-/** Folders skipped when scanning a root, saved per root. */
-export const exclusionsKey = (root: string) => `exclude:${root.toLowerCase()}`;
