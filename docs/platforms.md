@@ -18,6 +18,16 @@ The interface, the tabs and the numbers work the same everywhere. What differs i
 - **Paths** are matched without regard to case (skip lists, targets).
 - **Names**: the file manager is *Explorer*, the bin is the *Recycle Bin*, the modifier key is <kbd>Ctrl</kbd>.
 
+## Last opened, per system
+
+See [Last opened](concepts.md#last-opened) for what it means. How each system provides it, and how Superblock decides whether to trust it:
+
+- **Windows**: the NTFS last access time from the same `FindFirstFileExW` listing, so scans take no longer. Superblock reads `NtfsDisableLastAccessUpdate` once: bit 0 set means updates are off (*Unavailable*), bit 1 set means Windows decides by itself (*Partial*: Windows turns updates on for small system drives and off for large ones), otherwise *Reliable*. Even when on, it is updated about once an hour and virus scanners or backups can touch it. So each drive is also checked: if almost no file shows an open after it was written, the drive is treated as *Unavailable*. FAT and exFAT drives keep a date and are *Reliable*.
+- **macOS**: Spotlight's *last used* date, one bulk query per scanned folder joined to the tree by path (no per-file lookups). Files inside an app take the app's date. A volume Spotlight doesn't index is *Unavailable*; when it has dates for under 90% of files it is *Partial*. Not yet tested by hand.
+- **Linux**: the file's access time from the same `stat`, trusted by the mount's options in `/proc/self/mountinfo`: `relatime` (the default) is good to the day, `strictatime` is exact, `noatime` is *Unavailable*. Scanning never reads a file, so it never changes an access time (a test checks this). Not yet tested by hand.
+
+Not used: browser history, Windows Jump Lists, Recent Items, Prefetch, ShellBags, `recently-used.xbel`.
+
 ## macOS
 
 - **Drives**: `/` and each volume under `/Volumes`.

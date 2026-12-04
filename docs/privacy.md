@@ -16,6 +16,8 @@ Even if code tried to reach a server, the window would block the request.
 
 The scanner reads only names, sizes, times and attributes. It never opens or reads the contents of your files.
 
+On macOS, last-opened dates come from Spotlight, which Superblock asks on your Mac with one local query per scanned folder. Nothing leaves the machine. On Windows and Linux the dates come from the same listing as everything else, and the only extra read is one Windows setting (`NtfsDisableLastAccessUpdate`) that says whether Windows records opens.
+
 Scan results live only in the app's memory. Nothing is written to a temporary folder or cache while scanning, and closing the app frees everything. The only scan data saved to disk is the Growth history below.
 
 ## What is stored, and where

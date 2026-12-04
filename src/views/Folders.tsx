@@ -4,10 +4,11 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Plug, Query as QueryArt } from "@lucasmarkes/hairline/react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { api, inTauri, type Detail, type FolderRow, type Mode, type Query, type Sort, type Summary } from "../lib/api";
+import { api, inTauri, type UsedSource, type Detail, type FolderRow, type Mode, type Query, type Sort, type Summary } from "../lib/api";
 import { ago, bytes, int, pct, plural } from "../lib/format";
 import { AGES, CATS } from "../lib/palette";
 import { fileManager, useShownLevel, useUi, type WidgetDef } from "../lib/ui";
+import { anyOpened, noOpenedReason, openedNote, openedUsable, reasonText, sourceFor } from "../lib/opened";
 import { usePref } from "../lib/prefs";
 import { SegBar, type Seg } from "../charts/SegBar";
 import { CatLegend } from "../components/ToggleLegend";
@@ -38,15 +39,16 @@ function catSegs(f: FolderRow, hidden: number[]): Seg[] {
   }));
 }
 
-function ageSegs(f: FolderRow): Seg[] {
+function ageSegs(f: FolderRow, opened = false): Seg[] {
+  const by = opened ? f.used_age : f.age;
   return AGES.map((a, i) => ({
-    value: f.age[i],
+    value: by[i],
     color: a.color,
-    tip: { title: `Last modified ${a.name.toLowerCase()}`, rows: [["Size", bytes(f.age[i])], ["Share", pct(f.age[i], f.size)]] },
+    tip: { title: `${opened ? "Last opened" : "Last modified"} ${a.name.toLowerCase()}`, rows: [["Size", bytes(by[i])], ["Share", pct(by[i], f.size)]] },
   }));
 }
 
-const SORT_UNIT: Record<Sort, string> = { size: "", cold: "in old files", dormant: "dormant", files: "files", cat: "" };
+const SORT_UNIT: Record<Sort, string> = { size: "", cold: "in old files", dormant: "dormant", files: "files", cat: "", notopened: "in files not opened in a year", unopened: "in folders not opened in a year" };
 
 export function Folders({
   summary,
@@ -72,7 +74,8 @@ export function Folders({
   const [cwd, setCwd] = useState(0);
   const [cwdDetail, setCwdDetail] = useState<Detail | null>(null);
   const [sort, setSort] = useState<Sort>("size");
-  const effSort: Sort = essentials ? "size" : sort;
+  const openedOk = anyOpened(summary);
+  const effSort: Sort = essentials || (!openedOk && (sort === "notopened" || sort === "unopened")) ? "size" : sort;
   const [cat, setCat] = useState(0);
   const [depth, setDepth] = useState("any");
   const [colorBy, setColorBy] = useState<ColorBy>("type");
@@ -289,10 +292,20 @@ export function Folders({
                   <SegmentedControlItem value="size" label="Size" />
                   <SegmentedControlItem value="dormant" label="Dormant" />
                   <SegmentedControlItem value="cold" label="Old files" />
+                  {openedOk && <SegmentedControlItem value="notopened" label="Not opened" />}
+                  {openedOk && <SegmentedControlItem value="unopened" label="Unopened folders" />}
                   <SegmentedControlItem value="files" label="Files" />
                   <SegmentedControlItem value="cat" label="Type" />
                 </SegmentedControl>
               </div>
+              {(effSort === "notopened" || effSort === "unopened") && openedNote(summary) && (
+                <span className="faint" style={{ alignSelf: "end" }}>{openedNote(summary)}</span>
+              )}
+              {!openedOk && summary.used_sources.length > 0 && (
+                <span className="faint" style={{ alignSelf: "end" }} title={noOpenedReason(summary)}>
+                  Not-opened rankings are hidden: {noOpenedReason(summary)}
+                </span>
+              )}
               {effSort === "cat" && (
                 <div>
                   <label className="control-label" htmlFor="type-select">
@@ -436,7 +449,7 @@ export function Folders({
                 </span>
                 <span className="barcell">
                   <span className="sizebar" style={{ width: `${Math.max(2, (f.key / topKey) * 100)}%` }}>
-                    <SegBar segs={colorBy === "type" ? catSegs(f, hiddenCats) : ageSegs(f)} height={10} total={colorBy === "type" ? undefined : f.size} />
+                    <SegBar segs={colorBy === "type" ? catSegs(f, hiddenCats) : ageSegs(f, effSort === "notopened" || effSort === "unopened")} height={10} total={colorBy === "type" ? undefined : f.size} />
                   </span>
                 </span>
                 <span className="size">{fmtKey(f)}</span>
@@ -467,6 +480,7 @@ export function Folders({
         <DetailPanel
           detail={detail}
           total={summary.total}
+          sources={summary.used_sources}
           onSelect={(id) => (browse ? enter(id) : setSelected(id))}
           onRankInside={(d) => enter(d.folder.id)}
           canEnter={!browse || detail?.folder.id !== cwd}
@@ -479,12 +493,14 @@ export function Folders({
 function DetailPanel({
   detail,
   total,
+  sources,
   onSelect,
   onRankInside,
   canEnter,
 }: {
   detail: Detail | null;
   total: number;
+  sources: UsedSource[];
   onSelect: (id: number) => void;
   onRankInside: (d: Detail) => void;
   canEnter: boolean;
@@ -505,6 +521,9 @@ function DetailPanel({
   const kidMax = detail.children[0]?.size || 1;
   const old = f.age[4] + f.age[5];
   const dormant = f.newest > 0 && Date.now() / 1000 - f.newest > 365 * 86400;
+  const opened = openedUsable(sources, f.path);
+  const unopened = opened && f.newest_used > 0 && Date.now() / 1000 - f.newest_used > 365 * 86400;
+  const source = sourceFor(sources, f.path);
   const topCats = CATS.map((c, i) => ({ ...c, i, v: f.cat[i] }))
     .filter((c) => c.v > 0 && !hiddenCats.includes(c.i))
     .sort((a, b) => b.v - a.v)
@@ -551,6 +570,17 @@ function DetailPanel({
             </div>
             <div className="label">{dormant ? "dormant, newest change" : "newest change inside"}</div>
           </div>
+          {opened && (
+            <div title={source ? `${reasonText(source)}${source.kind === "partial" ? ` From ${pct(source.coverage, 1)} of files.` : ""}` : "Newest open of any file inside this folder"}>
+              <div className="value" style={{ fontSize: 15 }}>
+                {f.newest_used ? ago(f.newest_used) : "never"}
+              </div>
+              <div className="label">
+                {unopened ? "not opened in a year" : "last opened"}
+                {source?.kind === "partial" && <> · from {pct(source.coverage, 1)} of files</>}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

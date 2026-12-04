@@ -533,6 +533,7 @@ impl Scan {
         for a in 0..AGES {
             for c in 0..CATS {
                 self.age_cat[a][c] = self.age_cat[a][c].saturating_sub(gone.age_cat[a][c]);
+                self.used_age_cat[a][c] = self.used_age_cat[a][c].saturating_sub(gone.used_age_cat[a][c]);
             }
         }
         self.cloud_bytes = self.cloud_bytes.saturating_sub(gone.cloud_bytes);
@@ -573,6 +574,8 @@ mod tests {
             months,
             months_older: 0,
             age_cat,
+            used_age_cat: [[0; CATS]; AGES],
+            used_sources: Vec::new(),
             cloud_bytes: 0,
             cloud_files: 0,
             denied: 0,

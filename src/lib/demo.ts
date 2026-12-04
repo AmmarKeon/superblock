@@ -1,6 +1,6 @@
 // Made-up data for the browser demo and the README screenshots.
 // Five drives with a believable folder tree. Nothing here comes from a real computer.
-import type { Detail, Drive, FolderRow, Growth, Query, Summary, TopResult } from "./api";
+import type { Detail, Drive, FolderRow, Growth, Query, Summary, TopResult, UsedSource } from "./api";
 
 const GB = 1024 ** 3;
 const DAY = 86_400;
@@ -107,9 +107,12 @@ export const DEMO_DRIVES: Drive[] = [
 type N = FolderRow & { parent: number; kids: number[] };
 const nodes: N[] = [];
 const ageCat = Array.from({ length: 6 }, () => Array(9).fill(0));
+const usedCat = Array.from({ length: 6 }, () => Array(9).fill(0));
+// Folders you still open are fresher by last opened than by last changed: 0, 1 or 2 buckets.
+let leafNo = 0;
 
 function blank(name: string, path: string, depth: number, parent: number): N {
-  const n: N = { id: nodes.length, name, path, depth, size: 0, own_size: 0, own_files: 0, files: 0, dirs: 0, newest: 0, denied: false, age: Array(6).fill(0), cat: Array(9).fill(0), children: 0, key: 0, parent, kids: [] };
+  const n: N = { id: nodes.length, name, path, depth, size: 0, own_size: 0, own_files: 0, files: 0, dirs: 0, newest: 0, denied: false, age: Array(6).fill(0), cat: Array(9).fill(0), used_age: Array(6).fill(0), newest_used: 0, children: 0, key: 0, parent, kids: [] };
   nodes.push(n);
   return n;
 }
@@ -130,6 +133,13 @@ function build(item: Spec | Leaf, parent: number, depth: number, parentPath: str
       for (const [c, share] of Object.entries(cats)) ageCat[i][Number(c)] += bytes * a * share;
     });
     n.newest = now - NEWEST[age] * DAY;
+    const shift = leafNo++ % 3;
+    AGE_MIX[age].forEach((a, i) => {
+      const j = Math.max(0, i - shift);
+      n.used_age[j] += bytes * a;
+      for (const [c, share] of Object.entries(cats)) usedCat[j][Number(c)] += bytes * a * share;
+    });
+    n.newest_used = Math.max(n.newest, now - NEWEST[age] * [1, 0.35, 0.05][shift] * DAY);
   }
   if (!isLeaf) {
     for (const k of item.kids) {
@@ -145,6 +155,8 @@ function build(item: Spec | Leaf, parent: number, depth: number, parentPath: str
     n.files += c.files;
     n.dirs += c.dirs + 1;
     n.newest = Math.max(n.newest, c.newest);
+    n.newest_used = Math.max(n.newest_used, c.newest_used);
+    for (let i = 0; i < 6; i++) n.used_age[i] += c.used_age[i];
     for (let i = 0; i < 6; i++) n.age[i] += c.age[i];
     for (let i = 0; i < 9; i++) n.cat[i] += c.cat[i];
   }
@@ -161,6 +173,8 @@ for (const id of root.kids) {
   root.files += c.files;
   root.dirs += c.dirs + 1;
   root.newest = Math.max(root.newest, c.newest);
+  root.newest_used = Math.max(root.newest_used, c.newest_used);
+  for (let i = 0; i < 6; i++) root.used_age[i] += c.used_age[i];
   for (let i = 0; i < 6; i++) root.age[i] += c.age[i];
   for (let i = 0; i < 9; i++) root.cat[i] += c.cat[i];
 }
@@ -174,6 +188,23 @@ for (const d of DEMO_DRIVES) {
 
 const row = (n: N, key = n.size): FolderRow => ({ ...n, key, children: n.kids.length });
 const isHot = (n: N) => n.size >= root.size / 10_000 && (n.kids.length === 0 || nodes[n.kids[0]].size * 2 < n.size);
+const unopened = (n: N) => n.newest_used > 0 && now - n.newest_used > 365 * DAY;
+// ?used=off turns last opened off on every drive, ?used=some on the last two; the default has a
+// partial C: (Windows decides for itself) and reliable others.
+const usedMode = typeof location !== "undefined" ? new URLSearchParams(location.search).get("used") : null;
+const kindOf = (root: string, i: number): UsedSource["kind"] =>
+  usedMode === "off" || (usedMode === "some" && i >= 3) ? "unavailable" : root === "C:\\" ? "partial" : "reliable";
+const REASON = { reliable: "ntfs-on", partial: "ntfs-system", unavailable: "ntfs-off" } as const;
+const usedSources = (): UsedSource[] =>
+  DEMO_DRIVES.map((d, i) => {
+    const kind = kindOf(d.root, i);
+    return { root: d.root, kind, coverage: kind === "partial" ? 0.62 : 1, reason: d.fs === "exFAT" && kind !== "unavailable" ? "fat" : REASON[kind] };
+  });
+const blindDrive = (n: N) => {
+  let d = n;
+  while (d.depth > 1) d = nodes[d.parent];
+  return d.depth === 1 && usedSources().find((x) => x.root === d.name)?.kind === "unavailable";
+};
 const dormant = (n: N) => n.newest > 0 && now - n.newest > 365 * DAY;
 
 export function demoTop(q: Query): TopResult {
@@ -196,6 +227,8 @@ export function demoTop(q: Query): TopResult {
     if (q.sort === "cold") key = n.age[4] + n.age[5];
     if (q.sort === "files") key = n.files;
     if (q.sort === "cat") key = n.cat[q.cat ?? 0];
+    if (q.sort === "notopened") key = blindDrive(n) ? 0 : n.used_age[4] + n.used_age[5];
+    if (q.sort === "unopened") key = !blindDrive(n) && unopened(n) && !(n.parent > 0 && unopened(nodes[n.parent])) ? n.size : 0;
     if (q.sort === "dormant") key = dormant(n) && !(n.parent > 0 && dormant(nodes[n.parent])) ? n.size : 0;
     if (key <= 0 || (s && !n.name.toLowerCase().includes(s))) continue;
     hits.push(row(n, key));
@@ -249,6 +282,13 @@ export function demoSummary(): Summary {
   });
   const disk = DEMO_DRIVES.reduce((a, d) => [a[0] + d.total, a[1] + d.free], [0, 0]);
   const dorm = nodes.filter((n) => n.id > 0 && dormant(n) && !(n.parent > 0 && dormant(nodes[n.parent])));
+  const srcs = usedSources();
+  const okRoots = srcs.filter((x) => x.kind !== "unavailable").map((x) => x.root);
+  const okDrives = root.kids.map((id) => nodes[id]).filter((d) => okRoots.includes(d.name));
+  const usedAges = [0, 1, 2, 3, 4, 5].map((i) => okDrives.reduce((a, d) => a + d.used_age[i], 0));
+  const usedCatOk = usedCat.map((row, i) => row.map((v) => (okDrives.length === DEMO_DRIVES.length ? v : v * (usedAges[i] / Math.max(1, root.used_age[i])))) );
+  const unop = nodes.filter((n) => n.id > 0 && !blindDrive(n) && unopened(n) && !(n.parent > 0 && unopened(nodes[n.parent])));
+  const usedFiles = srcs.reduce((a, x) => (x.kind === "unavailable" ? a : a + x.coverage), 0) / Math.max(1, srcs.filter((x) => x.kind !== "unavailable").length);
   return {
     root: "All drives",
     roots: DEMO_DRIVES.map((d) => d.root),
@@ -278,6 +318,13 @@ export function demoSummary(): Summary {
     pareto_marks: [0.1, 10.7, 34.8, 90.4],
     empty_folders: 18_234,
     hotspots: nodes.filter((n) => n.id > 0 && isHot(n)).length * 41,
+    used_ages: usedAges,
+    used_age_cat: usedCatOk,
+    used_total: okDrives.reduce((a, d) => a + d.size, 0),
+    used_coverage: usedFiles,
+    used_sources: srcs,
+    unopened_bytes: unop.reduce((a, n) => a + n.size, 0),
+    unopened_folders: unop.length * 41,
   };
 }
 

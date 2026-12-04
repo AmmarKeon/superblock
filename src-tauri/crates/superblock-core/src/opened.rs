@@ -461,4 +461,55 @@ mod tests {
         assert_eq!(s.bundle_date("/Applications/Tools"), 0);
         assert_eq!(s.bundle_date("/Users/a/Documents"), 0);
     }
+
+    /// A folder with a few files in it, in a fresh directory under the system temp folder.
+    fn temp_tree(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("superblock-opened-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("a.txt"), vec![1u8; 1000]).unwrap();
+        std::fs::write(dir.join("sub").join("b.txt"), vec![1u8; 3000]).unwrap();
+        dir
+    }
+
+    #[test]
+    fn scan_fills_last_opened_and_remove_subtracts_it() {
+        use crate::scan::{self, Progress};
+        let dir = temp_tree("fill");
+        let root = dir.to_string_lossy().to_string();
+        let mut s = scan::run(std::slice::from_ref(&root), &[], &Progress::new());
+        let total = s.nodes[0].size;
+        assert_eq!(total, 4000);
+        // Fresh files: opened this week, and never earlier than last modified.
+        assert_eq!(s.nodes[0].used_age.iter().sum::<u64>(), total);
+        assert!(s.nodes[0].newest_used >= s.nodes[0].newest);
+        assert_eq!(s.used_sources.len(), 1);
+        let sub = s.nodes.iter().position(|n| n.name == "sub").unwrap() as u32;
+        let sub_size = s.nodes[sub as usize].size;
+        let sub_used = s.nodes[sub as usize].used_age.iter().sum::<u64>();
+        assert_eq!(sub_used, sub_size);
+        s.remove(sub);
+        assert_eq!(s.nodes[0].used_age.iter().sum::<u64>(), total - sub_size);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Scanning only lists and stats files; it must never read one, which would move atime.
+    #[cfg(unix)]
+    #[test]
+    fn scanning_does_not_change_atime() {
+        use crate::scan::{self, Progress};
+        use std::os::unix::fs::MetadataExt;
+        let dir = temp_tree("atime");
+        let file = dir.join("a.txt");
+        // An old atime that any read would replace (relatime updates it when older than mtime).
+        let old = std::fs::File::options().write(true).open(&file).unwrap();
+        old.set_times(std::fs::FileTimes::new().set_accessed(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000))).unwrap();
+        drop(old);
+        let before = std::fs::metadata(&file).unwrap().atime();
+        let root = dir.to_string_lossy().to_string();
+        let s = scan::run(std::slice::from_ref(&root), &[], &Progress::new());
+        assert_eq!(s.nodes[0].size, 4000);
+        assert_eq!(std::fs::metadata(&file).unwrap().atime(), before);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
