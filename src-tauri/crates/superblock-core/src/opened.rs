@@ -9,11 +9,11 @@
 //! files had one. Writing a file opens it, so last opened is never earlier than last modified.
 
 use crate::scan::{AGES, CATS};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 /// How far a drive's last-opened times can be trusted. Ordered from best to worst.
-#[derive(Serialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 #[serde(rename_all = "lowercase")]
 pub enum Trust {
     Reliable,
@@ -22,7 +22,7 @@ pub enum Trust {
 }
 
 /// The last-opened source of one scan root.
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct UsedSource {
     pub root: String,
     pub kind: Trust,
@@ -31,7 +31,7 @@ pub struct UsedSource {
     /// Why, as a short code the UI turns into a sentence: `ntfs-on`, `ntfs-system`, `ntfs-off`,
     /// `ntfs-unknown`, `fat`, `fs-other`, `no-opens`, `relatime`, `strictatime`, `noatime`,
     /// `mount-unknown`, `spotlight`, `spotlight-off`.
-    pub reason: &'static str,
+    pub reason: std::borrow::Cow<'static, str>,
     #[serde(skip)]
     pub files: u64,
     #[serde(skip)]
@@ -99,7 +99,7 @@ pub fn decide(root: &str, base: (Trust, &'static str), t: &Tally, check_opens: b
     } else if kind == Trust::Reliable && coverage < 0.9 {
         kind = Trust::Partial;
     }
-    UsedSource { root: root.to_string(), kind, coverage, reason, files: t.files, known: t.known, age_cat: t.age_cat }
+    UsedSource { root: root.to_string(), kind, coverage, reason: reason.into(), files: t.files, known: t.known, age_cat: t.age_cat }
 }
 
 /// `NtfsDisableLastAccessUpdate`: bit 0 set means updates are off, bit 1 set means Windows
@@ -420,7 +420,7 @@ mod tests {
         assert_eq!(decide("C:\\", on, &tally(5000, 5000, 900), true).kind, Trust::Reliable);
         // Setting says on, but almost nothing was ever opened after it was written: effectively off.
         let d = decide("C:\\", on, &tally(5000, 5000, 3), true);
-        assert_eq!((d.kind, d.reason), (Trust::Unavailable, "no-opens"));
+        assert_eq!((d.kind, &*d.reason), (Trust::Unavailable, "no-opens"));
         // Too few files to judge, or a platform where the check doesn't apply.
         assert_eq!(decide("C:\\", on, &tally(50, 50, 0), true).kind, Trust::Reliable);
         assert_eq!(decide("/", (Trust::Reliable, "relatime"), &tally(5000, 5000, 0), false).kind, Trust::Reliable);
