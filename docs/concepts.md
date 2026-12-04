@@ -67,22 +67,22 @@ Files fall into six **age buckets** by days since their last write:
 
 The age colours run from dark blue (new) to pale blue (old). On the dark background the oldest data is the brightest, because old data is usually what you are looking for.
 
-A folder's **newest change inside** is the most recent last-modified time of any file anywhere inside it.
+A folder's **last change inside** is the most recent last-modified time of any file anywhere inside it.
 
-## Old files and dormant folders
+## Old files and folders not changed in a year
 
 These two sound alike but answer different questions.
 
-- **Old files** are files whose last write was over a year ago. The figure counts files, wherever they are. A busy folder like `Windows` or `Program Files` changes every day but still holds gigabytes of old files, because most of what's inside was installed once and never rewritten.
-- A **dormant folder** is a folder where *nothing anywhere inside* changed in the last year: its newest change inside is over 365 days old. Dormant folders are good candidates to archive or delete, because nothing is using them.
+- **Old files** are files last changed over a year ago. The figure counts files, wherever they are. A busy folder like `Windows` or `Program Files` changes every day but still holds gigabytes of old files, because most of what's inside was installed once and never rewritten.
+- A folder **not changed in a year** is a folder where *nothing anywhere inside* changed in the last year: its last change inside is over 365 days old. These folders are good candidates to archive or delete, because nothing is using them. (The code calls them *dormant*; the app never does.)
 
-Dormant byte totals count only the outermost dormant folder. If `Projects\2019` is dormant, its subfolders are dormant too, but their bytes are counted once, under `2019`. The *number* of dormant folders does count every one of them.
+Those totals count only the outermost such folder. If `Projects\2019` was not changed in a year, its subfolders weren't either, but their bytes are counted once, under `2019`. The *number* of folders not changed in a year does count every one of them.
 
-A folder with no files at all has no newest change, so it is never dormant. Empty folders are counted separately.
+A folder with no files at all has no last change inside, so it is never counted here. Empty folders are counted separately.
 
 ## Hotspots
 
-A **hotspot** is a folder where the bytes actually live. A folder is a hotspot when both are true:
+A **hotspot** is a folder where the space actually lives, not just the parent of one big subfolder. A folder is a hotspot when both are true:
 
 1. It holds at least 1/10,000 of everything scanned (so tiny folders don't flood the list).
 2. No single subfolder holds half or more of its size.

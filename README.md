@@ -29,16 +29,18 @@ Every folder shows its size, what kind of files fill it, how old they are, and h
 
 ### Browse, biggest first
 
-Folders opens at the top of your drive, one level deep, the way a file manager does. Click a folder to go inside it; click the path or press <kbd>Backspace</kbd> to go back up. Loose files sitting directly in a folder get a row of their own, sorted in with the subfolders, so the sizes always add up.
+Folders opens at the top of your drive, one level deep, the way a file manager does. Click a folder to go inside it; click the path or press <kbd>Backspace</kbd> to go back up. Loose files sitting directly in a folder get a row of their own, sorted in with the subfolders, so the sizes always add up. One click on **Biggest**, **Where the space is**, **Not changed in a year**, **Old files**, **Most files** or **By type** answers the common questions, and every chart leads to the matching folders.
+
+Superblock is built for technical people first, but it asks on first launch whether to **Keep it simple** (the main charts, each with a plain explanation) or **Show me everything**. You can switch any time; nothing is removed.
 
 ### Everything at a glance
 
-<img src="docs/media/overview.png" width="100%" alt="The Overview: a bar splitting all five drives by file type, then free space; a grid of totals; a chart of bytes by the month they were last written; and a curve showing how few folders hold most of the bytes">
+<img src="docs/media/overview.png" width="100%" alt="The Overview: a bar splitting all five drives by file type, then free space; a grid of totals; a chart of size by the month files were last changed; and a curve showing how few folders hold most of the bytes">
 
 - **Composition**: every drive split into video, apps and games, images, archives, audio, documents, code, cache and other, next to space the scan can't see and free space. Click a legend item to switch that type off; every total recalculates without it.
-- **Last modified by month**: when your data was last written, over 2, 5, 10 or 20 years.
-- **Concentration**: how few folders hold most of the bytes. On a typical drive, a fraction of a percent of folders holds half of everything.
-- **Biggest hotspots** and **bytes by depth**.
+- **Last modified by month**: when your files were last changed, over 2, 5, 10 or 20 years.
+- **Concentration**: how few folders hold most of the space. On a typical drive, a fraction of a percent of folders holds half of everything.
+- **Biggest hotspots** and **size by folder depth**.
 
 Use the pencil next to the tabs to choose which charts, numbers and tables each tab shows.
 
@@ -46,7 +48,7 @@ Use the pencil next to the tabs to choose which charts, numbers and tables each 
 
 <img src="docs/media/hotspots.png" width="100%" alt="The Hotspots ranking across all drives: camera footage, laptop backups and game folders ranked by size">
 
-**Hotspots** ranks the folders where bytes actually live: the ones where no single subfolder holds half. That skips the obvious `C:\` → `C:\Users` → `C:\Users\you` chain and goes straight to `Camera`, `Backups` and `steamapps`. You can also rank every folder, only the files directly inside, or by **dormant**, **old files**, **file count** or one **file type**.
+**Where the space is** (hotspots) ranks the folders where the space actually lives: the ones where no single subfolder holds half. That skips the obvious `C:\` → `C:\Users` → `C:\Users\you` chain and goes straight to `Camera`, `Backups` and `steamapps`. You can also rank every folder, only the files directly inside, or by **dormant**, **old files**, **file count** or one **file type**.
 
 ### What kind of files
 
@@ -56,10 +58,10 @@ Every extension on one chart: file count against total size, both on log scales,
 
 ### How old it is
 
-<img src="docs/media/age.png" width="100%" alt="Age: totals for dormant folders and old files, bytes by last modified, a heatmap of file type against age, and the biggest dormant folders">
+<img src="docs/media/age.png" width="100%" alt="Age: totals for folders not changed in a year and old files, size by last modified, a heatmap of file type against age, and the biggest folders not changed in a year">
 
-- **Dormant folders**: nothing anywhere inside changed for a year. These are safe bets for cleaning up or archiving.
-- **Old files**: files unchanged for a year, even inside folders that are busy every day. `Windows` has plenty of those, but it isn't dormant.
+- **Not changed in a year**: folders where nothing anywhere inside changed for a year. These are safe bets for cleaning up or archiving.
+- **Old files**: files unchanged for a year, even inside folders that are busy every day. `Windows` has plenty of those, but it was changed this year.
 - A heatmap of **file type × age** shows which kinds of data go stale.
 
 ### What changed since last time
@@ -103,7 +105,7 @@ Anywhere a folder appears, in lists, charts, the details panel or the growth lis
 | **Open** | Opens the folder in your file manager |
 | **Show in Explorer / Finder** | Opens the parent with the folder selected |
 | **Copy path** / **Copy name** | Copies it to the clipboard |
-| **Rank inside this folder** | Browses into it |
+| **Look inside this folder** | Browses into it |
 | **Skip in future scans** | Adds it to the skip list for that drive |
 | **Move to Recycle Bin / Trash** | Asks first, never deletes permanently, and updates every chart without a rescan |
 
@@ -120,7 +122,8 @@ Anywhere a folder appears, in lists, charts, the details panel or the growth lis
 | <kbd>/</kbd> | Search folders |
 | <kbd>Backspace</kbd> | Go up one folder |
 | <kbd>↑</kbd> <kbd>↓</kbd>, <kbd>Enter</kbd> | Move through the list, open a folder |
-| <kbd>R</kbd> | Rescan |
+| <kbd>R</kbd> | Scan again |
+| <kbd>?</kbd> | Show these shortcuts in the app |
 | <kbd>Esc</kbd> | Cancel a running scan |
 
 </details>
@@ -136,7 +139,7 @@ Anywhere a folder appears, in lists, charts, the details panel or the growth lis
 
 ## Documentation
 
-The [docs](docs/README.md) cover every tab, control and number in detail: [concepts](docs/concepts.md) such as hotspots and dormant folders, [scenarios](docs/scenarios.md) from "my drive is full" to edge cases, [privacy](docs/privacy.md), [platforms](docs/platforms.md), [troubleshooting](docs/troubleshooting.md) and [development](docs/development.md). Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
+The [docs](docs/README.md) cover every tab, control and number in detail: [concepts](docs/concepts.md) such as hotspots and folders not changed in a year, [scenarios](docs/scenarios.md) from "my drive is full" to edge cases, [privacy](docs/privacy.md), [platforms](docs/platforms.md), [troubleshooting](docs/troubleshooting.md) and [development](docs/development.md). Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Supported systems
 

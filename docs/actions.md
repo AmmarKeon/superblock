@@ -6,7 +6,7 @@ Right-click any folder, anywhere it appears:
 
 - Rows in the Folders list, including the **Files in this folder** row (which acts on the current folder)
 - The details panel and its subfolder list
-- Bars in Biggest hotspots, Dormant folders and Folders with the most old files
+- Bars in Biggest hotspots, Folders not changed in a year and Folders with the most old files
 - Rows in Growth's What changed
 
 Right-clicking anything that isn't a folder does nothing, and the browser's own menu never appears. Text fields keep their normal copy and paste menu.
@@ -21,7 +21,7 @@ The top shows the folder name and its size (or, in Growth, its change). Then:
 | **Show in Explorer** / **Finder** / **file manager** | Opens the parent folder with this one selected | Always in the app |
 | **Copy path** | Copies the full path | Always |
 | **Copy name** | Copies the folder name only | Always |
-| **Rank inside this folder** | Goes to the Folders tab and browses inside it | The folder is in the current scan |
+| **Look inside this folder** | Goes to the Folders tab and browses inside it | The folder is in the current scan |
 | **Skip in future scans** | Adds the folder to the current target's [skip list](scanning.md#skipping-folders), with a confirming toast. Current results don't change | Always |
 | **Move to Recycle Bin…** (**Trash…** on macOS and Linux) | Asks first, see below | The folder is in the current scan |
 

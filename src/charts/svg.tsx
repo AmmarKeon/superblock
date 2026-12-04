@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { bytes, compact, date, int, pct, pctOf } from "../lib/format";
 import { CATS, SEQ } from "../lib/palette";
 import { useTip, useWidth } from "./tip";
+import { pickKey } from "./HBars";
 
 /** Clean tick values for a 0..max axis. */
 function ticks(max: number, count = 4): number[] {
@@ -25,7 +26,7 @@ const MONTH = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric"
 
 // ───────────────────────────── Write timeline ─────────────────────────────
 
-export function Timeline({ months, span }: { months: number[]; span: number }) {
+export function Timeline({ months, span, onPick }: { months: number[]; span: number; onPick?: (monthsAgo: number) => void }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const { show, hide, node } = useTip();
   const [hover, setHover] = useState<number | null>(null);
@@ -50,7 +51,7 @@ export function Timeline({ months, span }: { months: number[]; span: number }) {
   return (
     <div className="chart" ref={ref} style={{ minHeight: h }} onPointerLeave={() => (hide(), setHover(null))}>
       {width > 0 && (
-        <svg width={width} height={h} role="img" aria-label="Bytes by month of last write">
+        <svg width={width} height={h} role="img" aria-label="Size by month last modified">
           {yt.map((t) => (
             <g key={t}>
               <line className="grid-line" x1={pad.l} x2={width - pad.r} y1={y(t)} y2={y(t)} />
@@ -79,9 +80,12 @@ export function Timeline({ months, span }: { months: number[]; span: number }) {
                   width={slot}
                   height={h - pad.t - pad.b}
                   fill="transparent"
+                  {...(onPick && d.v > 0
+                    ? { className: "pickable", role: "button", tabIndex: 0, "aria-label": `${MONTH.format(d.d)}: ${bytes(d.v)}. Show in Folders`, onClick: () => onPick(data.length - 1 - i), onKeyDown: pickKey(() => onPick(data.length - 1 - i)) }
+                    : {})}
                   onPointerMove={(e) => {
                     setHover(i);
-                    show(e, { title: MONTH.format(d.d), rows: [["Last written", bytes(d.v)]] });
+                    show(e, { title: MONTH.format(d.d), rows: [["Last modified", bytes(d.v)]] });
                   }}
                 />
               </g>
@@ -133,12 +137,12 @@ export function Pareto({ points, marks }: { points: [number, number][]; marks: n
         setHover(best);
         show(e, {
           title: `Top ${pctOf(best[0])} of folders`,
-          rows: [["hold", `${best[1].toFixed(1)}% of bytes`]],
+          rows: [["hold", `${best[1].toFixed(1)}% of the space`]],
         });
       }}
     >
       {width > 0 && (
-        <svg width={width} height={h} role="img" aria-label="Share of bytes held by the largest folders">
+        <svg width={width} height={h} role="img" aria-label="Share of space held by the largest folders">
           {[0, 25, 50, 75, 100].map((t) => (
             <g key={t}>
               <line className="grid-line" x1={pad.l} x2={width - pad.r} y1={y(t)} y2={y(t)} />
@@ -178,7 +182,7 @@ export function Pareto({ points, marks }: { points: [number, number][]; marks: n
 
 type Ext = { ext: string; cat: number; bytes: number; count: number };
 
-export function ExtScatter({ exts }: { exts: Ext[] }) {
+export function ExtScatter({ exts, onPick }: { exts: Ext[]; onPick?: (cat: number) => void }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const { show, hide, node } = useTip();
   const [hover, setHover] = useState<string | null>(null);
@@ -287,6 +291,9 @@ export function ExtScatter({ exts }: { exts: Ext[] }) {
               cy={y(p.bytes)}
               r={12}
               fill="transparent"
+              {...(onPick
+                ? { className: "pickable", role: "button", tabIndex: 0, "aria-label": `${p.ext ? `.${p.ext}` : "No extension"}: show ${CATS[p.cat].name} in Folders`, onClick: () => onPick(p.cat), onKeyDown: pickKey(() => onPick(p.cat)) }
+                : {})}
               onPointerMove={(e) => {
                 setHover(p.ext);
                 show(e, {
@@ -332,10 +339,13 @@ export function Heatmap({
   rows,
   cols,
   values,
+  onPick,
 }: {
   rows: { name: string; color: string }[];
   cols: { name: string; short: string }[];
   values: number[][]; // [col][row]
+  /** Makes non-empty cells buttons. Called with the row and column index. */
+  onPick?: (row: number, col: number) => void;
 }) {
   const { show, hide, node } = useTip();
   const max = Math.max(1, ...values.flat());
@@ -366,10 +376,14 @@ export function Heatmap({
           {cols.map((c, ci) => {
             const v = values[ci]?.[ri] ?? 0;
             const s = shade(v);
+            const pick = onPick && v > 0 ? () => onPick(ri, ci) : undefined;
             return (
               <div
                 key={c.name}
-                className="num"
+                className={pick ? "num pickable" : "num"}
+                {...(pick
+                  ? { role: "button", tabIndex: 0, "aria-label": `${r.name}, last modified ${c.name.toLowerCase()}: ${bytes(v)}. Show in Folders`, onClick: pick, onKeyDown: pickKey(pick) }
+                  : {})}
                 style={{
                   background: s.bg,
                   color: s.fg,

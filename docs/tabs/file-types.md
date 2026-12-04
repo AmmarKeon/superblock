@@ -31,7 +31,7 @@ How to read it:
 | Bottom-right | Swarms of tiny files | `.js`, `.json`, `.pyc` |
 | Bottom-left | Rare and small; rarely interesting | |
 
-Hover a dot for the extension, file count, bytes and average size. Hidden categories drop their dots.
+Hover a dot for the extension, file count, size and average size. **Click a dot** to see folders holding that kind of file. Hidden categories drop their dots.
 
 ## Top extensions
 

@@ -5,15 +5,15 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { api, inTauri, onScan, type CachedScan, type Drive, type Growth, type Progress, type Summary } from "./lib/api";
 import { ago, bytes, duration, plural } from "./lib/format";
 import { readPref, usePref, writePref } from "./lib/prefs";
-import { modKey, trashName, UiProvider, useUi, type DetailLevel, type WidgetDef } from "./lib/ui";
-import { PanelLeftIcon, PencilIcon, SettingsIcon } from "./lib/icons";
+import { modKey, trashName, UiProvider, type WidgetDef } from "./lib/ui";
+import { KeyboardIcon, PanelLeftIcon, PencilIcon, SettingsIcon } from "./lib/icons";
 import { Settings } from "./settings/Settings";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { checkForUpdates } from "./lib/updater";
 import { Home } from "./views/Home";
 import { Scanning } from "./views/Scanning";
 import { Overview, OVERVIEW_WIDGETS } from "./views/Overview";
-import { Folders, FOLDERS_WIDGETS } from "./views/Folders";
+import { Folders, FOLDERS_WIDGETS, type FolderIntent } from "./views/Folders";
 import { Types, TYPES_WIDGETS } from "./views/Types";
 import { Age, AGE_WIDGETS } from "./views/Age";
 import { GrowthView, GROWTH_WIDGETS } from "./views/Growth";
@@ -21,6 +21,9 @@ import { Palette } from "./Palette";
 import { ScanDialog, excludeKey, lastScanKey, targetKey, type LastScan, type ScanTarget } from "./components/ScanDialog";
 import { FolderMenu, TrashDialog, targetFrom, type FolderTarget } from "./components/FolderMenu";
 import { Customize } from "./components/Customize";
+import { ViewSwitch } from "./components/ViewSwitch";
+import { KeyboardSheet } from "./components/KeyboardSheet";
+import { Welcome } from "./components/Welcome";
 import logo from "./assets/logo-small.svg";
 
 type Phase = "home" | "scanning" | "ready";
@@ -36,8 +39,9 @@ const ALL_KEY = "all-drives";
 
 export default function App() {
   return (
-    <UiProvider>
+    <UiProvider tabs={VIEWS}>
       <Shell />
+      <Welcome />
     </UiProvider>
   );
 }
@@ -79,9 +83,14 @@ function Shell() {
   const openNonce = useRef(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [focus, setFocus] = useState<{ id: number; nonce: number } | null>(null);
+  const [keysOpen, setKeysOpen] = useState(false);
+  // What Folders should show next: set by charts on other tabs, the command menu and the folder menu.
+  const [intent, setIntent] = useState<(FolderIntent & { nonce: number }) | null>(null);
+  const goFolders = useCallback((i: FolderIntent) => {
+    setView("folders");
+    setIntent({ ...i, nonce: Date.now() });
+  }, []);
   const [searchNonce, setSearchNonce] = useState(0);
-  const [rankInside, setRankInside] = useState<{ id: number; name: string; nonce: number } | null>(null);
   const [asking, setAsking] = useState<ScanTarget | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; target: FolderTarget } | null>(null);
   const [trashing, setTrashing] = useState<{ target: FolderTarget; busy: boolean; error: string | null } | null>(null);
@@ -222,6 +231,10 @@ function Shell() {
           setSearchNonce((x) => x + 1);
         }
       }
+      if (e.key === "?") {
+        e.preventDefault();
+        setKeysOpen(true);
+      }
       if (e.key === "Escape" && phase === "scanning") api.cancel();
     };
     window.addEventListener("keydown", onKey);
@@ -273,19 +286,18 @@ function Shell() {
     else if (id === "pick") pickFolder();
     else if (id === "settings") setSettingsOpen(true);
     else if (id === "update") void checkForUpdates("palette");
+    else if (id === "keys") setKeysOpen(true);
     else if (id === "all") openTarget(allTarget);
     else if (kind === "view") setView(arg);
     else if (kind === "scan") {
       const d = drives.find((x) => x.root === arg);
       if (d) openTarget(targetForDrive(d));
-    } else if (kind === "folder") {
-      setView("folders");
-      setFocus({ id: Number(arg), nonce: Date.now() });
-    }
+    } else if (kind === "folder") goFolders({ kind: "open", id: Number(arg) });
   };
 
   const activeKey = phase === "scanning" ? scanning?.key : currentTarget()?.key;
   const current = VIEWS.find((v) => v.id === view) ?? VIEWS[1];
+  const stale = !!summary && Date.now() / 1000 - summary.scanned_at > 900;
 
   return (
     <div className={`shell${railOpen ? "" : " rail-closed"}`}>
@@ -335,30 +347,11 @@ function Shell() {
           <Button label="Scan a folder…" variant="secondary" onClick={pickFolder} isDisabled={phase === "scanning" || !inTauri} />
 
           <div className="rail-foot">
-            <div className="kbd-hint">
-              Commands <span><kbd>{modKey}</kbd> <kbd>K</kbd></span>
-            </div>
-            <div className="kbd-hint">
-              Sidebar <span><kbd>{modKey}</kbd> <kbd>B</kbd></span>
-            </div>
-            {phase === "ready" && (
-              <>
-                <div className="kbd-hint">
-                  Views <span><kbd>1</kbd>–<kbd>5</kbd></span>
-                </div>
-                <div className="kbd-hint">
-                  Rescan <kbd>R</kbd>
-                </div>
-                <div className="kbd-hint">
-                  Search <kbd>/</kbd>
-                </div>
-              </>
-            )}
-            {phase === "scanning" && (
-              <div className="kbd-hint">
-                Cancel <kbd>Esc</kbd>
-              </div>
-            )}
+            <button className="rail-keys" onClick={() => setKeysOpen(true)} title="Keyboard shortcuts (press ?)">
+              <KeyboardIcon size={16} />
+              Keyboard shortcuts
+              <kbd>?</kbd>
+            </button>
           </div>
         </aside>
       )}
@@ -379,15 +372,16 @@ function Shell() {
             <header className="topbar">
               <div className="where">
                 <h1 className="root">{summary.roots.length > 1 ? "All drives" : summary.root}</h1>
-                <div className="meta num">
-                  {ago(summary.scanned_at)} · {duration(summary.duration_ms)} · {plural(summary.files, "file")} · {plural(summary.dirs, "folder")}
+                <div className="meta num" title={`Scan took ${duration(summary.duration_ms)}`}>
+                  Scanned {ago(summary.scanned_at)} · {plural(summary.files, "file")} in {plural(summary.dirs, "folder")}
+                  {stale && " · may be out of date"}
                   {summary.excluded.length > 0 && (
                     <>
                       {" · "}
                       <button
                         className="link-btn"
                         style={{ fontSize: "inherit" }}
-                        title="Change which folders this target skips"
+                        title="Change which folders this scan skips"
                         onClick={() => {
                           const t = currentTarget();
                           if (t) setAsking(t);
@@ -399,21 +393,14 @@ function Shell() {
                   )}
                 </div>
               </div>
-              {Date.now() / 1000 - summary.scanned_at > 900 ? (
-                <span className="stale-pill" title="These numbers are from an earlier scan and may be out of date">
-                  Results from {ago(summary.scanned_at)}
-                  <Button label="Rescan" variant="secondary" size="sm" onClick={rescan} />
-                </span>
-              ) : (
-                <Button label="Rescan" variant="secondary" size="sm" onClick={rescan} />
-              )}
+              <Button label="Rescan" variant={stale ? "primary" : "secondary"} size="sm" onClick={rescan} />
             </header>
             <div className="tabs">
               <button
                 className="icon-btn"
                 aria-pressed={editing}
                 aria-label={`Customize ${current.label}`}
-                title={`Choose what ${current.label} shows`}
+                title={`Choose what ${current.label} shows (switches to Custom)`}
                 onClick={() => setEditing((e) => !e)}
               >
                 <PencilIcon />
@@ -425,23 +412,24 @@ function Shell() {
                   ))}
                 </SegmentedControl>
               </div>
-              <DetailsToggle />
+              <ViewSwitch onCustom={() => setEditing(true)} />
             </div>
             <div className="view" key={current.id}>
               {editing && <Customize tab={current.id} title={current.label} defs={current.widgets} onClose={() => setEditing(false)} />}
-              {current.id === "overview" && <Overview summary={summary} onGo={(t) => setView(t)} />}
+              {current.id === "overview" && <Overview summary={summary} onGo={(t) => setView(t)} onFolders={goFolders} />}
               {current.id === "folders" && (
-                <Folders summary={summary} scanId={scanId} focus={focus} searchNonce={searchNonce} rankInside={rankInside} />
+                <Folders summary={summary} scanId={scanId} intent={intent} onIntentDone={() => setIntent(null)} searchNonce={searchNonce} />
               )}
-              {current.id === "types" && <Types summary={summary} scanId={scanId} />}
-              {current.id === "age" && <Age summary={summary} scanId={scanId} />}
-              {current.id === "growth" && <GrowthView growth={growth} onRescan={rescan} />}
+              {current.id === "types" && <Types summary={summary} scanId={scanId} onFolders={goFolders} />}
+              {current.id === "age" && <Age summary={summary} scanId={scanId} onFolders={goFolders} />}
+              {current.id === "growth" && <GrowthView growth={growth} onRescan={rescan} onFolders={goFolders} />}
             </div>
           </>
         )}
       </main>
 
       {settingsOpen && <Settings onClose={() => setSettingsOpen(false)} />}
+      {keysOpen && <KeyboardSheet onClose={() => setKeysOpen(false)} />}
       <Palette isOpen={paletteOpen} onOpenChange={setPaletteOpen} views={VIEWS} drives={realDrives} hasScan={phase === "ready"} scanned={scannedKeys} onPick={onPick} />
       {asking && <ScanDialog target={asking} drives={drives} onClose={() => setAsking(null)} onConfirm={(_, ex) => startScan(asking, ex)} />}
       {menu && (
@@ -449,10 +437,7 @@ function Shell() {
           at={{ x: menu.x, y: menu.y }}
           target={menu.target}
           onClose={() => setMenu(null)}
-          onRankInside={(t) => {
-            setView("folders");
-            setRankInside({ id: t.id!, name: t.name, nonce: Date.now() });
-          }}
+          onRankInside={(t) => goFolders({ kind: "open", id: t.id! })}
           onSkip={skipInFuture}
           onTrash={(t) => setTrashing({ target: t, busy: false, error: null })}
         />
@@ -465,18 +450,6 @@ function Shell() {
           {toast}
         </div>
       )}
-    </div>
-  );
-}
-
-function DetailsToggle() {
-  const { level, setLevel } = useUi();
-  return (
-    <div style={{ flex: "none" }} title={level === "all" ? "Showing every chart and number" : "Showing the essentials. Switch to All for every chart and number."}>
-      <SegmentedControl label="Details" size="sm" value={level} onChange={(v) => setLevel(v as DetailLevel)}>
-        <SegmentedControlItem value="essentials" label="Essentials" />
-        <SegmentedControlItem value="all" label="All" />
-      </SegmentedControl>
     </div>
   );
 }

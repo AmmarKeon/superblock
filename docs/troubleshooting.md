@@ -38,12 +38,12 @@ Superblock uses each file's logical size (Explorer's *Size*). *Size on disk* rou
 - It may be on the target's skip list (the header says *N skipped*). Check the scan prompt.
 - It may be a junction or symlink, which aren't followed.
 - In Browse, you may be in the wrong folder; check the path bar.
-- In ranked modes, a folder with value zero for the current **Rank by** is left out (for example a non-dormant folder under *Rank by Dormant*).
+- In ranked modes, a folder with value zero for the current list is left out (for example a folder that did change this year, under **Not changed in a year**).
 - Hidden categories don't remove folders, only their segments.
 
-### "Old files" is huge but nothing is "dormant"
+### "Old files" is huge but nothing is "not changed in a year"
 
-That's normal. Files written once, like installed programs, become old files, while something else in the same folder changes daily, so the folder isn't dormant. See [Concepts](concepts.md#old-files-and-dormant-folders).
+That's normal. Files written once, like installed programs, become old files, while something else in the same folder changes daily, so the folder was changed this year. See [Concepts](concepts.md#old-files-and-folders-not-changed-in-a-year).
 
 ### Growth says there's no earlier scan, but I scanned before
 

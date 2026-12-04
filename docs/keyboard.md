@@ -8,13 +8,14 @@
 |---|---|
 | <kbd>Ctrl</kbd> + <kbd>K</kbd> | Open or close the [command menu](interface.md#command-menu) |
 | <kbd>Ctrl</kbd> + <kbd>B</kbd> | Hide or show the sidebar |
+| <kbd>?</kbd> | Show the list of shortcuts (also the keyboard button at the bottom of the sidebar) |
 
 ## After a scan
 
 | Keys | Action |
 |---|---|
 | <kbd>1</kbd> – <kbd>5</kbd> | Overview, Folders, File types, Age, Growth |
-| <kbd>R</kbd> | Rescan the same target with its skip list, no prompt |
+| <kbd>R</kbd> | Scan again: the same place with its skip list, no prompt |
 | <kbd>/</kbd> | Go to Folders and focus the search field |
 
 ## While scanning
@@ -38,5 +39,5 @@
 | Keys | Action |
 |---|---|
 | <kbd>Enter</kbd> | Scan prompt: start the scan (Scan has focus) |
-| <kbd>Esc</kbd> | Close the scan prompt, the Recycle Bin confirmation, the command menu or the right-click menu |
+| <kbd>Esc</kbd> | Close the scan prompt, the shortcut list, a **?** explanation, the Recycle Bin confirmation, the command menu or the right-click menu |
 | <kbd>↑</kbd> <kbd>↓</kbd> | Move through the right-click menu and the command menu |

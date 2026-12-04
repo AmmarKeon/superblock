@@ -3,23 +3,22 @@ import { Settle } from "@lucasmarkes/hairline/react";
 import { api, type FolderRow, type Summary } from "../lib/api";
 import { ago, bytes, int, pct, plural } from "../lib/format";
 import { AGES, CATS } from "../lib/palette";
-import { useShownLevel, useUi, type WidgetDef } from "../lib/ui";
+import { useShown, useUi, type WidgetDef } from "../lib/ui";
 import { HBars, SkelBars } from "../charts/HBars";
 import { Heatmap } from "../charts/svg";
 import { Fig } from "./Overview";
 import { folderAttrs } from "../components/FolderMenu";
 import { Art } from "../components/Art";
+import { PanelHead, PanelNote } from "../components/Help";
+import type { FolderIntent } from "./Folders";
 
 export const AGE_WIDGETS: WidgetDef[] = [
-  { id: "figures", label: "Totals", group: "Numbers" },
-  { id: "buckets", label: "Bytes by last modified", group: "Charts" },
+  { id: "figures", label: "Totals", group: "Numbers", simple: true },
+  { id: "buckets", label: "Size by last modified", group: "Charts", simple: true },
   { id: "heatmap", label: "File type × last modified", group: "Charts" },
-  { id: "dormant", label: "Dormant folders", group: "Lists" },
-  { id: "oldfiles", label: "Folders with the most old files", group: "Lists" },
+  { id: "dormant", label: "Folders not changed in a year", group: "Lists", simple: true },
+  { id: "oldfiles", label: "Folders with the most old files", group: "Lists", simple: true },
 ];
-
-/** Widgets shown in Essentials mode. The heatmap stays under All. */
-const AGE_ESSENTIALS = ["figures", "buckets", "dormant", "oldfiles"];
 
 function useTop(sort: "dormant" | "cold", scanId: number) {
   const [rows, setRows] = useState<FolderRow[] | null>(null);
@@ -39,7 +38,7 @@ function useTop(sort: "dormant" | "cold", scanId: number) {
   return { rows, failed, retry: () => setRetry((n) => n + 1) };
 }
 
-function FolderBars({ rows, color, valueLabel }: { rows: FolderRow[]; color: string; valueLabel: string }) {
+function FolderBars({ rows, color, valueLabel, onOpen }: { rows: FolderRow[]; color: string; valueLabel: string; onOpen: (id: number) => void }) {
   return (
     <HBars
       items={rows.map((f) => ({
@@ -50,12 +49,13 @@ function FolderBars({ rows, color, valueLabel }: { rows: FolderRow[]; color: str
         swatch: false,
         display: bytes(f.key),
         attrs: folderAttrs(f, bytes(f.size)),
+        pick: { label: `Open ${f.name} in Folders`, run: () => onOpen(f.id) },
         tip: {
           title: f.path,
           rows: [
             [valueLabel, bytes(f.key)],
             ["Folder size", bytes(f.size)],
-            ["Newest change inside", ago(f.newest)],
+            ["Last change inside", ago(f.newest)],
             ["Files", int(f.files)],
           ],
         },
@@ -64,8 +64,8 @@ function FolderBars({ rows, color, valueLabel }: { rows: FolderRow[]; color: str
   );
 }
 
-export function Age({ summary: s, scanId }: { summary: Summary; scanId: number }) {
-  const shown = useShownLevel("age", AGE_ESSENTIALS);
+export function Age({ summary: s, scanId, onFolders }: { summary: Summary; scanId: number; onFolders: (i: FolderIntent) => void }) {
+  const shown = useShown("age");
   const { hiddenCats } = useUi();
   const dormant = useTop("dormant", scanId);
   const oldest = useTop("cold", scanId);
@@ -77,25 +77,20 @@ export function Age({ summary: s, scanId }: { summary: Summary; scanId: number }
       {shown("figures") && (
         <section className="panel span-12">
           <div className="figures">
-            <Fig label="Dormant folders" value={bytes(s.dormant_bytes)} sub={`${plural(s.dormant_folders, "folder")}, nothing inside changed 1y+`} />
-            <Fig label="Old files 1y+" value={bytes(old)} sub={`${pct(old, s.total)} of scanned`} />
-            <Fig label="Old files 3y+" value={bytes(s.ages[5])} sub={`${pct(s.ages[5], s.total)} of scanned`} />
+            <Fig label="Not changed in a year" value={bytes(s.dormant_bytes)} sub={`${plural(s.dormant_folders, "folder")}, nothing inside changed`} />
+            <Fig label="Old files" value={bytes(old)} sub={`${pct(old, s.total)} of scanned, over a year`} />
+            <Fig label="Very old files" value={bytes(s.ages[5])} sub={`${pct(s.ages[5], s.total)} of scanned, over 3 years`} />
             <Fig label="Changed this month" value={bytes(s.ages[0] + s.ages[1])} sub={`${pct(s.ages[0] + s.ages[1], s.total)} of scanned`} />
           </div>
-          <p className="panel-sub" style={{ marginTop: 16 }}>
-            Old files can sit inside busy folders. Dormant folders had nothing inside changed for a year — the safest bets to archive or delete.
-          </p>
+          <PanelNote about="these numbers">
+            Old files can sit inside busy folders. Folders not changed in a year had nothing inside changed at all: the safest ones to archive or clear out.
+          </PanelNote>
         </section>
       )}
 
       {shown("buckets") && (
         <section className={`panel ${shown("heatmap") ? "span-5" : "span-12"}`}>
-          <div className="panel-head">
-            <div>
-              <h2>Bytes by last modified</h2>
-              <p className="panel-sub">When your files were last written, from this week to over 3 years ago.</p>
-            </div>
-          </div>
+          <PanelHead title="Size by last modified" help="When your files were last changed, from this week to over 3 years ago. Click a row to see the folders holding those files." />
           <HBars
             items={AGES.map((a, i) => ({
               key: a.name,
@@ -103,6 +98,7 @@ export function Age({ summary: s, scanId }: { summary: Summary; scanId: number }
               value: s.ages[i],
               color: a.color,
               display: bytes(s.ages[i]),
+              pick: s.ages[i] > 0 ? { label: `Show files last modified ${a.name.toLowerCase()} in Folders`, run: () => onFolders({ kind: "filter", age: i }) } : undefined,
               tip: { title: `Last modified ${a.name.toLowerCase()}`, rows: [["Size", bytes(s.ages[i])], ["Share", pct(s.ages[i], s.total)]] },
             }))}
           />
@@ -111,56 +107,54 @@ export function Age({ summary: s, scanId }: { summary: Summary; scanId: number }
 
       {shown("heatmap") && (
         <section className={`panel ${shown("buckets") ? "span-7" : "span-12"}`}>
-          <div className="panel-head">
-            <div>
-              <h2>File type × last modified</h2>
-              <p className="panel-sub">Which kinds of data go stale. Bright old cells are footage, photos or leftovers worth reviewing.</p>
-            </div>
-          </div>
+          <PanelHead title="File type × last modified" help="Which kinds of files go stale. Bright old cells are footage, photos or leftovers worth reviewing. Click a cell to see those folders." />
           <div className="table-wrap">
-            <Heatmap rows={rows} cols={AGES.map((a) => ({ name: a.name, short: a.short }))} values={s.age_cat.map((col) => rows.map((r) => col[r.i]))} />
+            <Heatmap
+              rows={rows}
+              cols={AGES.map((a) => ({ name: a.name, short: a.short }))}
+              values={s.age_cat.map((col) => rows.map((r) => col[r.i]))}
+              onPick={(ri, ci) => onFolders({ kind: "filter", cat: rows[ri].i, age: ci })}
+            />
           </div>
         </section>
       )}
 
       {shown("dormant") && (
         <section className={`panel ${shown("oldfiles") ? "span-6" : "span-12"}`}>
-          <div className="panel-head">
-            <div>
-              <h2>Dormant folders</h2>
-              <p className="panel-sub">Nothing anywhere inside changed in over a year. Right-click to archive or delete.</p>
-            </div>
-          </div>
+          <PanelHead title="Folders not changed in a year" help="Nothing anywhere inside these folders changed in over a year, so they are good candidates to archive. Click one to open it. Right-click for more.">
+            <button className="link-btn" style={{ fontSize: 13 }} onClick={() => onFolders({ kind: "question", id: "unchanged" })}>
+              See all
+            </button>
+          </PanelHead>
           {dormant.rows === null && <SkelBars n={8} />}
           {dormant.rows?.length === 0 && !dormant.failed && (
             <div className="state-box">
               <Art figure={Settle} width={100} label="Settled layers" plate="var(--surface)" />
-              <span className="muted">None — everything was touched in the last year</span>
+              <span className="muted">None: something inside every folder changed in the last year</span>
             </div>
           )}
           {dormant.failed && (
             <div className="state-box">
-              <span className="muted">Couldn't load dormant folders.</span>
+              <span className="muted">Couldn't load the folders not changed in a year.</span>
               <button className="link-btn" onClick={dormant.retry}>Try again</button>
             </div>
           )}
-          {dormant.rows && dormant.rows.length > 0 && <FolderBars rows={dormant.rows} color={AGES[5].color} valueLabel="Dormant size" />}
+          {dormant.rows && dormant.rows.length > 0 && <FolderBars rows={dormant.rows} color={AGES[5].color} valueLabel="Not changed in a year" onOpen={(id) => onFolders({ kind: "open", id })} />}
         </section>
       )}
 
       {shown("oldfiles") && (
         <section className={`panel ${shown("dormant") ? "span-6" : "span-12"}`}>
-          <div className="panel-head">
-            <div>
-              <h2>Folders with the most old files</h2>
-              <p className="panel-sub">Old bytes inside folders that may still be active — review before deleting.</p>
-            </div>
-          </div>
+          <PanelHead title="Folders with the most old files" help="Old files can sit inside folders that are still in use, so check before deleting. Click a folder to open it.">
+            <button className="link-btn" style={{ fontSize: 13 }} onClick={() => onFolders({ kind: "question", id: "old" })}>
+              See all
+            </button>
+          </PanelHead>
           {oldest.rows === null && <SkelBars n={8} />}
           {oldest.rows?.length === 0 && !oldest.failed && (
             <div className="state-box">
               <Art figure={Settle} width={100} label="Settled layers" plate="var(--surface)" />
-              <span className="muted">None — no folders hold files older than a year</span>
+              <span className="muted">None: no folder holds files older than a year</span>
             </div>
           )}
           {oldest.failed && (
@@ -169,7 +163,7 @@ export function Age({ summary: s, scanId }: { summary: Summary; scanId: number }
               <button className="link-btn" onClick={oldest.retry}>Try again</button>
             </div>
           )}
-          {oldest.rows && oldest.rows.length > 0 && <FolderBars rows={oldest.rows} color={AGES[4].color} valueLabel="Old files" />}
+          {oldest.rows && oldest.rows.length > 0 && <FolderBars rows={oldest.rows} color={AGES[4].color} valueLabel="Old files" onOpen={(id) => onFolders({ kind: "open", id })} />}
         </section>
       )}
     </div>
