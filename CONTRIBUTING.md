@@ -28,7 +28,7 @@ cd src-tauri; cargo test --all-targets
 - **Test on the platform you changed.** Say in the pull request which systems you ran it on, and how. CI builds all three, but it can't click through the app.
 - **Add a test for a bug fix** when the logic can be tested without a GUI.
 - **Keep pull requests to one change.** A fix, a feature or a cleanup, not all three.
-- **No new network access.** Superblock never connects to the internet, and the content security policy enforces it. Pull requests that add telemetry, update checks, remote fonts or similar won't be merged.
+- **No new network access.** Superblock never connects to the internet, except the updater, and the content security policy enforces it. Pull requests that add telemetry, more update checks, remote fonts or similar won't be merged.
 - **Never delete permanently.** Anything that removes files goes through the system's Recycle Bin or Trash, after the user confirms.
 
 ## Style
