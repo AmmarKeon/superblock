@@ -63,7 +63,8 @@ docs/              these pages, and docs/media for README images
 - **Numbers** go through `lib/format.ts`: binary units, at most one decimal, never exponents.
 - **Colours** are CSS custom properties, never hex values in components. See [Colour tokens](#colour-tokens).
 - **Any element that is a folder** spreads `folderAttrs(folder, size)` so the global right-click handler finds it.
-- **Widgets** are declared per tab as `*_WIDGETS` and checked with `useShown(tab)(id)`, so the pencil can list and hide them.
+- **Widgets** are declared per tab as `*_WIDGETS` (`simple: true` marks what Simple shows) and checked with `useShown(tab)(id)`, so the pencil can list and hide them. `UiProvider` takes the tab list; `view-level` (`simple`, `full`, `custom`) is the saved view, migrated from the old `detail-level`.
+- **Explanations** go through `components/Help.tsx`: `PanelHead` (heading plus `?`, written out in Simple), `PanelNote` and `HelpTip`. Charts that lead to Folders pass `pick` (bars, segments) or `onPick` and the App turns it into a `FolderIntent` for the Folders tab.
 - **Settings** go through `usePref` / `readPref` / `writePref` with the `superblock:` prefix, wrapped so the app works without storage.
 - **Figures** from Hairline go through `components/Art.tsx`.
 - **Motion** follows the rules in the design notes: no animation on keyboard actions, only first-render staggers, `prefers-reduced-motion` respected.

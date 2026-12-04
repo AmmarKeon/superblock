@@ -17,7 +17,7 @@ From top to bottom:
   - Clicking any other row opens the [scan prompt](#scan-prompt). It never starts a scan by itself.
   - Rows are disabled while a scan is running.
 - **Scan a folder…** opens your system's folder picker, then the scan prompt for that folder.
-- **Shortcut hints** at the bottom. They change with the screen: on the tabs they include <kbd>1</kbd>–<kbd>6</kbd>, <kbd>R</kbd> and <kbd>/</kbd>; while scanning, <kbd>Esc</kbd>.
+- **Keyboard shortcuts** at the bottom opens the [shortcut list](keyboard.md). Pressing <kbd>?</kbd> anywhere does the same. The sidebar holds only your drives and **Scan a folder…**; the keys are not listed there.
 
 ## Home screen
 
@@ -60,12 +60,12 @@ Below them: **Cancel**, the elapsed time, and how many folders couldn't be read,
 After a scan, the top of the main area shows:
 
 - The target (`D:\`, `All drives`, or the folder path).
-- A meta line: how long ago it was scanned, how long the scan took, file count, folder count, and *N skipped* if the skip list wasn't empty.
-- **Rescan**: scans the same target again with its current skip list, without the prompt. <kbd>R</kbd> does the same.
+- One status line: *Scanned 3 minutes ago · 6,318,904 files in 1,284,331 folders*, plus *N folders skipped* (click it to change the list) when the skip list isn't empty. Hover it to see how long the scan took.
+- **Rescan**: scans the same target again with its current skip list, without the prompt. <kbd>R</kbd> does the same. When the results are over 15 minutes old the status line adds *may be out of date* and Rescan turns blue.
 
 ## Tabs
 
-Below the header: the **pencil** button, then the six tabs. Click a tab or press <kbd>1</kbd>–<kbd>6</kbd>. On narrow windows the tab strip scrolls sideways. The app remembers the last tab, and opens on **Folders** the first time.
+Below the header: the **pencil** button, the six tabs, and the [**Simple / Full / Custom** switch](#simple-full-or-custom). Click a tab or press <kbd>1</kbd>–<kbd>6</kbd>. On narrow windows the tab strip scrolls sideways. The app remembers the last tab, and opens on **Folders** the first time.
 
 | Tab | What it answers |
 |---|---|
@@ -75,17 +75,33 @@ Below the header: the **pencil** button, then the six tabs. Click a tab or press
 | [Age](tabs/age.md) | How old the data is, and what nobody has touched |
 | [Growth](tabs/growth.md) | What changed since the last scan of this target |
 
-The header also warns when the numbers are stale: results older than 15 minutes get a *Results from …* pill next to **Rescan**, so a target you scanned earlier in the session is never mistaken for a fresh scan.
+Every chart leads somewhere: click a bar, a month, a heatmap cell or a table row and you land on the Folders tab with a [filter chip](tabs/folders.md#filter-chips) saying what you picked. Remove the chip with its × to go back.
 
-## Details: Essentials or All
+## Simple, Full or Custom
 
-Next to the pencil, a **Details** switch chooses how much each tab shows. **All** is the full depth (the default): every chart, number and control. **Essentials** hides the most technical widgets and locks Folders to Browse-by-size, for a first pass or a less technical viewer. Nothing is removed: switching back to **All** shows everything again, and the pencil's per-widget switches keep working in both modes.
+Next to the tabs, one switch chooses how much each tab shows. It is also in **Settings**.
+
+| View | What you see |
+|---|---|
+| **Simple** | The main charts and numbers of each tab. Every panel has a plain sentence under its heading that says what it shows. On Folders, the extra controls are tucked under **More options**. |
+| **Full** (the default) | Every chart, number and control. The explanations are behind a small **?** next to each heading, so the screen stays compact. |
+| **Custom** | Exactly the charts and numbers you picked with the pencil. |
+
+Nothing is removed in Simple: switch to Full and everything is there. Editing with the pencil from Simple or Full starts from what is on screen and switches to **Custom**; your picks are remembered, so picking Custom later brings them back. Older versions had an *Essentials / All* switch: Essentials became Simple, and All became Full (or Custom, if you had hidden something with the pencil), so your screen looks the same after updating.
+
+## The first time you open the app
+
+The first launch asks one question: **How much do you want to see?**, with **Keep it simple** (Simple) and **Show me everything** (Full). It is asked once and never again, and the answer can be changed any time with the switch or in Settings. Closing the question with <kbd>Esc</kbd> counts as *Show me everything*.
+
+## The ? next to a heading
+
+Each panel has one small **?** beside its heading. It opens a short explanation of what the panel shows and how to read it. Click it, or Tab to it and press <kbd>Enter</kbd> or <kbd>Space</kbd>; <kbd>Esc</kbd> closes it. In Simple the same sentence is written out under the heading instead. A term that cannot be avoided, such as *hotspot*, is explained in one line where it appears.
 
 ## The pencil: choose what each tab shows
 
-The pencil opens a panel at the top of the current tab listing every chart, number and table on it, grouped as **Charts**, **Numbers**, **Tables** and **Lists**, each with a switch. It shows how many are on (*7 of 12 shown*). Switching one off removes it at once; the panels beside it widen to fill the row.
+The pencil opens a panel at the top of the current tab listing every chart, number and table on it, grouped as **Charts**, **Numbers**, **Tables** and **Lists**, each with a switch. It shows how many are on (*7 of 12 shown*). Switching one off removes it at once; the panels beside it widen to fill the row. The first change switches the view to [Custom](#simple-full-or-custom).
 
-Choices are saved per tab and survive restarts. Everything is on by default. Close the panel with its × button or the pencil.
+Choices are saved per tab and survive restarts. Close the panel with its × button or the pencil.
 
 ## Legends that switch categories off
 
@@ -112,6 +128,7 @@ Right-click any folder anywhere (rows, bars, chart labels, the details panel, th
 <kbd>Ctrl</kbd>+<kbd>K</kbd> (<kbd>⌘</kbd>+<kbd>K</kbd>) opens a searchable menu:
 
 - **Go to**: each tab, with its number key (after a scan).
+- **App**: **Settings** and **Keyboard shortcuts**.
 - **Scan**: **Rescan** (same skip list, no prompt), **Scan all drives**, **Scan C: …** for each drive, **Scan a folder…**. A target already scanned this session reads **Open all drives** or **Open C: …** and opens its results instantly, like clicking it in the sidebar.
 - **Folders**: type two or more letters to find folders by name across the whole scan, with size and path. Picking one opens the Folders tab inside that folder.
 - **App**: **Settings**, and **Theme: System**, **Theme: Light** and **Theme: Dark**. The one in use is marked *current*.
@@ -136,7 +153,7 @@ The layout adapts to the window's width, not the screen's:
 - Paired charts (for example Concentration and Biggest hotspots) sit side by side when there is room and stack when there isn't.
 - Number grids fit as many columns as the width allows.
 - Folder rows drop the share column below about 860 px, then the rank and bar below about 600 px, keeping name and size.
-- On short windows (under 760 px tall) the sidebar's shortcut hints hide and spacing tightens.
+- On short windows (under 760 px tall) spacing tightens.
 - The window can shrink to 760 × 540.
 
 Hiding the sidebar gives the main area about 260 px more.

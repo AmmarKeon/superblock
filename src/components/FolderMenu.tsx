@@ -53,7 +53,7 @@ export function FolderMenu({
     { label: `Show in ${fileManager}`, run: () => revealItemInDir(target.path), hidden: !inTauri },
     { label: "Copy path", run: () => copy(target.path), divider: true },
     { label: "Copy name", run: () => copy(target.name) },
-    { label: "Rank inside this folder", run: () => onRankInside(target), hidden: target.id == null, divider: true },
+    { label: "Look inside this folder", run: () => onRankInside(target), hidden: target.id == null, divider: true },
     { label: "Skip in future scans", run: () => onSkip(target) },
     { label: `Move to ${trashName}…`, run: () => onTrash(target), danger: true, hidden: target.id == null || !inTauri, divider: true },
   ];

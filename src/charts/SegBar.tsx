@@ -1,6 +1,7 @@
 import { useTip, type TipContent } from "./tip";
+import { pickKey } from "./HBars";
 
-export type Seg = { value: number; color: string; tip: TipContent };
+export type Seg = { value: number; color: string; tip: TipContent; pick?: { label: string; run: () => void } };
 
 /** One whole split into parts, with a 2px surface gap between parts. */
 export function SegBar({ segs, height = 12, total }: { segs: Seg[]; height?: number; total?: number }) {
@@ -15,8 +16,10 @@ export function SegBar({ segs, height = 12, total }: { segs: Seg[]; height?: num
           .map((s, i) => (
             <span
               key={i}
+              className={s.pick ? "pickable" : undefined}
               style={{ flexGrow: s.value, flexBasis: 0, background: s.color }}
               onPointerMove={(e) => show(e, s.tip)}
+              {...(s.pick ? { role: "button", tabIndex: 0, "aria-label": s.pick.label, onClick: s.pick.run, onKeyDown: pickKey(s.pick.run) } : {})}
             />
           ))}
       </div>

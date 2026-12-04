@@ -16,7 +16,7 @@ export function Customize({ tab, title, defs, onClose }: { tab: string; title: s
         <div style={{ flex: 1 }}>
           <h2>{title}</h2>
           <div className="faint num" style={{ fontSize: 12 }}>
-            {shown} of {defs.length} shown
+            {shown} of {defs.length} shown · your changes switch the view to Custom
           </div>
         </div>
         <button className="icon-btn" aria-label="Close" onClick={onClose}>

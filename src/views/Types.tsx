@@ -3,22 +3,21 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import type { Summary } from "../lib/api";
 import { bytes, compact, int, pct, plural } from "../lib/format";
 import { CATS } from "../lib/palette";
-import { useShownLevel, useUi, type WidgetDef } from "../lib/ui";
-import { HBars } from "../charts/HBars";
+import { useShown, useUi, type WidgetDef } from "../lib/ui";
+import { HBars, pickKey } from "../charts/HBars";
 import { ExtScatter } from "../charts/svg";
 import { CatLegend } from "../components/ToggleLegend";
+import { PanelHead } from "../components/Help";
+import type { FolderIntent } from "./Folders";
 
 export const TYPES_WIDGETS: WidgetDef[] = [
-  { id: "categories", label: "By category", group: "Charts" },
+  { id: "categories", label: "By category", group: "Charts", simple: true },
   { id: "scatter", label: "Extensions: count against size", group: "Charts" },
-  { id: "table", label: "Top extensions", group: "Tables" },
+  { id: "table", label: "Top extensions", group: "Tables", simple: true },
 ];
 
-/** Widgets shown in Essentials mode. The scatter plot stays under All. */
-const TYPES_ESSENTIALS = ["categories", "table"];
-
-export function Types({ summary: s }: { summary: Summary; scanId: number }) {
-  const shown = useShownLevel("types", TYPES_ESSENTIALS);
+export function Types({ summary: s, onFolders }: { summary: Summary; scanId: number; onFolders: (i: FolderIntent) => void }) {
+  const shown = useShown("types");
   const { hiddenCats } = useUi();
   const [by, setBy] = useState<"bytes" | "files">("bytes");
   const visible = (cat: number) => !hiddenCats.includes(cat);
@@ -34,16 +33,12 @@ export function Types({ summary: s }: { summary: Summary; scanId: number }) {
     <div className="grid">
       {shown("categories") && (
         <section className={`panel ${wide ? "span-5" : "span-12"}`}>
-          <div className="panel-head">
-            <div>
-              <h2>By category</h2>
-              <p className="panel-sub">Every file belongs to one category by its extension. Switch between size and count to spot swarms of tiny files.</p>
-            </div>
+          <PanelHead title="By category" help="Every file belongs to one category, chosen by its extension (the letters after the dot, like .mp4). Click a category to see its folders. Switch between size and count to spot swarms of tiny files.">
             <SegmentedControl label="Measure" size="sm" value={by} onChange={(v) => setBy(v as "bytes" | "files")}>
               <SegmentedControlItem value="bytes" label="Size" />
               <SegmentedControlItem value="files" label="Count" />
             </SegmentedControl>
-          </div>
+          </PanelHead>
           <div className="head-figs num" style={{ marginBottom: 14 }}>
             <span>
               <b>{bytes(shownBytes)}</b> shown
@@ -62,6 +57,7 @@ export function Types({ summary: s }: { summary: Summary; scanId: number }) {
               value: by === "bytes" ? c.bytes : c.files,
               color: c.color,
               display: by === "bytes" ? bytes(c.bytes) : compact(c.files),
+              pick: { label: `Show ${c.name} in Folders`, run: () => onFolders({ kind: "filter", cat: c.i }) },
               tip: {
                 title: c.name,
                 rows: [
@@ -79,29 +75,20 @@ export function Types({ summary: s }: { summary: Summary; scanId: number }) {
 
       {shown("scatter") && (
         <section className={`panel ${wide ? "span-7" : "span-12"}`}>
-          <div className="panel-head">
-            <div>
-              <h2>Extensions: count against size</h2>
-              <p className="panel-sub">Top-left means a few huge files; bottom-right means swarms of tiny ones. Diagonal lines mark equal average file size.</p>
-            </div>
+          <PanelHead title="Extensions: count against size" help="One dot per extension. Top-left means a few huge files; bottom-right means swarms of tiny ones. Diagonal lines mark equal average file size. Click a dot to see folders holding that kind of file.">
             <div className="head-figs num">
               <span>
                 <b>{plural(s.ext_count, "extension")}</b>
               </span>
             </div>
-          </div>
-          <ExtScatter exts={exts} />
+          </PanelHead>
+          <ExtScatter exts={exts} onPick={(cat) => onFolders({ kind: "filter", cat })} />
         </section>
       )}
 
       {shown("table") && (
         <section className="panel span-12">
-          <div className="panel-head">
-            <div>
-              <h2>Top extensions</h2>
-              <p className="panel-sub">The biggest extensions by bytes, after hiding switched-off categories.</p>
-            </div>
-          </div>
+          <PanelHead title="Top extensions" help="The biggest extensions by size, leaving out any category you switched off. Click a row to see the folders holding that category." />
           <div className="table-wrap">
             <table className="table">
               <caption className="visually-hidden">Biggest file extensions by total size</caption>
@@ -117,7 +104,14 @@ export function Types({ summary: s }: { summary: Summary; scanId: number }) {
               </thead>
               <tbody>
                 {exts.slice(0, 40).map((e) => (
-                  <tr key={e.ext}>
+                  <tr
+                    key={e.ext}
+                    className="pickable"
+                    tabIndex={0}
+                    aria-label={`${e.ext ? `.${e.ext}` : "No extension"}: show ${CATS[e.cat].name} in Folders`}
+                    onClick={() => onFolders({ kind: "filter", cat: e.cat })}
+                    onKeyDown={pickKey(() => onFolders({ kind: "filter", cat: e.cat }))}
+                  >
                     <td style={{ maxWidth: "24ch", overflow: "hidden", textOverflow: "ellipsis" }} title={e.ext ? `.${e.ext}` : "No extension"}>{e.ext ? `.${e.ext}` : <span className="faint">none</span>}</td>
                     <td style={{ textAlign: "left" }}>
                       <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
