@@ -8,7 +8,7 @@ Blocks (pencil): **Totals**, **Size across scans**, **What changed**.
 
 ## Before the second scan
 
-Growth needs two scans of the same target. After the first, the tab shows a bar-chart figure, *No earlier scan of this location* with an explanation and a **Rescan now** button. Rescan later (<kbd>R</kbd>) and it fills in.
+Growth needs two scans of the same place. After the first, the tab shows a bar-chart figure, *No earlier scan of this location* with an explanation and a **Rescan now** button. Rescan later (<kbd>R</kbd>) and it fills in.
 
 "Same target" means the same drive, the same **All drives**, or the exact same folder path. A `C:` scan doesn't compare with an **All drives** scan.
 

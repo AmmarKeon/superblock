@@ -6,23 +6,22 @@ import { anyOpened, noOpenedReason, openedNote } from "../lib/opened";
 import { api, type FolderRow, type Summary } from "../lib/api";
 import { ago, bytes, int, pct, plural } from "../lib/format";
 import { AGES, CATS } from "../lib/palette";
-import { useShownLevel, useUi, type WidgetDef } from "../lib/ui";
+import { useShown, useUi, type WidgetDef } from "../lib/ui";
 import { HBars, SkelBars } from "../charts/HBars";
 import { Heatmap } from "../charts/svg";
 import { Fig } from "./Overview";
 import { folderAttrs } from "../components/FolderMenu";
 import { Art } from "../components/Art";
+import { PanelHead, PanelNote } from "../components/Help";
+import type { FolderIntent } from "./Folders";
 
 export const AGE_WIDGETS: WidgetDef[] = [
-  { id: "figures", label: "Totals", group: "Numbers" },
-  { id: "buckets", label: "Bytes by last modified", group: "Charts" },
+  { id: "figures", label: "Totals", group: "Numbers", simple: true },
+  { id: "buckets", label: "Size by last modified", group: "Charts", simple: true },
   { id: "heatmap", label: "File type × last modified", group: "Charts" },
-  { id: "dormant", label: "Dormant folders", group: "Lists" },
-  { id: "oldfiles", label: "Folders with the most old files", group: "Lists" },
+  { id: "dormant", label: "Folders not changed in a year", group: "Lists", simple: true },
+  { id: "oldfiles", label: "Folders with the most old files", group: "Lists", simple: true },
 ];
-
-/** Widgets shown in Essentials mode. The heatmap stays under All. */
-const AGE_ESSENTIALS = ["figures", "buckets", "dormant", "oldfiles"];
 
 type TopSort = "dormant" | "cold" | "unopened" | "notopened";
 
@@ -44,7 +43,7 @@ function useTop(sort: TopSort, scanId: number) {
   return { rows, failed, retry: () => setRetry((n) => n + 1) };
 }
 
-function FolderBars({ rows, color, valueLabel, opened = false }: { rows: FolderRow[]; color: string; valueLabel: string; opened?: boolean }) {
+function FolderBars({ rows, color, valueLabel, onOpen, opened = false }: { rows: FolderRow[]; color: string; valueLabel: string; onOpen: (id: number) => void; opened?: boolean }) {
   return (
     <HBars
       items={rows.map((f) => ({
@@ -55,12 +54,13 @@ function FolderBars({ rows, color, valueLabel, opened = false }: { rows: FolderR
         swatch: false,
         display: bytes(f.key),
         attrs: folderAttrs(f, bytes(f.size)),
+        pick: { label: `Open ${f.name} in Folders`, run: () => onOpen(f.id) },
         tip: {
           title: f.path,
           rows: [
             [valueLabel, bytes(f.key)],
             ["Folder size", bytes(f.size)],
-            opened ? ["Last opened inside", ago(f.newest_used)] : ["Newest change inside", ago(f.newest)],
+            opened ? ["Last opened inside", ago(f.newest_used)] : ["Last change inside", ago(f.newest)],
             ["Files", int(f.files)],
           ],
         },
@@ -69,8 +69,8 @@ function FolderBars({ rows, color, valueLabel, opened = false }: { rows: FolderR
   );
 }
 
-export function Age({ summary: s, scanId }: { summary: Summary; scanId: number }) {
-  const shown = useShownLevel("age", AGE_ESSENTIALS);
+export function Age({ summary: s, scanId, onFolders }: { summary: Summary; scanId: number; onFolders: (i: FolderIntent) => void }) {
+  const shown = useShown("age");
   const { hiddenCats } = useUi();
   const canOpened = anyOpened(s);
   const [pick, setPick] = usePref<"changed" | "opened">("age-by", "changed");
@@ -109,30 +109,28 @@ export function Age({ summary: s, scanId }: { summary: Summary; scanId: number }
         <section className="panel span-12">
           <div className="figures">
             {opened ? (
-              <Fig label="Unopened folders" value={bytes(s.unopened_bytes)} sub={`${plural(s.unopened_folders, "folder")}, nothing inside opened 1y+`} />
+              <Fig label="Not opened in a year" value={bytes(s.unopened_bytes)} sub={`${plural(s.unopened_folders, "folder")}, nothing inside opened`} />
             ) : (
-              <Fig label="Dormant folders" value={bytes(s.dormant_bytes)} sub={`${plural(s.dormant_folders, "folder")}, nothing inside changed 1y+`} />
+              <Fig label="Not changed in a year" value={bytes(s.dormant_bytes)} sub={`${plural(s.dormant_folders, "folder")}, nothing inside changed`} />
             )}
-            <Fig label={opened ? "Not opened 1y+" : "Old files 1y+"} value={bytes(old)} sub={`${pct(old, total)} of scanned`} />
-            <Fig label={opened ? "Not opened 3y+" : "Old files 3y+"} value={bytes(ages[5])} sub={`${pct(ages[5], total)} of scanned`} />
+            <Fig label={opened ? "Files not opened" : "Old files"} value={bytes(old)} sub={`${pct(old, total)} of scanned, over a year`} />
+            <Fig label={opened ? "Not opened in 3 years" : "Very old files"} value={bytes(ages[5])} sub={`${pct(ages[5], total)} of scanned, over 3 years`} />
             <Fig label={opened ? "Opened this month" : "Changed this month"} value={bytes(ages[0] + ages[1])} sub={`${pct(ages[0] + ages[1], total)} of scanned`} />
           </div>
-          <p className="panel-sub" style={{ marginTop: 16 }}>
+          <PanelNote about="these numbers">
             {opened
-              ? "Files not opened in a year can sit inside folders you still use. Unopened folders had nothing inside opened for a year, which is a stronger sign than not changed."
-              : "Old files can sit inside busy folders. Dormant folders had nothing inside changed for a year — the safest bets to archive or delete."}
-          </p>
+              ? "Files not opened in a year can sit inside folders you still use. Folders not opened in a year had nothing inside opened at all, a stronger sign than not changed."
+              : "Old files can sit inside busy folders. Folders not changed in a year had nothing inside changed at all: the safest ones to archive or clear out."}
+          </PanelNote>
         </section>
       )}
 
       {shown("buckets") && (
         <section className={`panel ${shown("heatmap") ? "span-5" : "span-12"}`}>
-          <div className="panel-head">
-            <div>
-              <h2>Bytes by {by}</h2>
-              <p className="panel-sub">{opened ? "When your files were last opened" : "When your files were last written"}, from this week to over 3 years ago.</p>
-            </div>
-          </div>
+          <PanelHead
+            title={`Size by ${by}`}
+            help={`When your files were last ${opened ? "opened" : "changed"}, from this week to over 3 years ago.${opened ? "" : " Click a row to see the folders holding those files."}`}
+          />
           <HBars
             items={AGES.map((a, i) => ({
               key: a.name,
@@ -140,6 +138,8 @@ export function Age({ summary: s, scanId }: { summary: Summary; scanId: number }
               value: ages[i],
               color: a.color,
               display: bytes(ages[i]),
+              // Folders filters by last modified only, so the link is offered for that measure.
+              pick: !opened && ages[i] > 0 ? { label: `Show files last modified ${a.name.toLowerCase()} in Folders`, run: () => onFolders({ kind: "filter", age: i }) } : undefined,
               tip: { title: `${opened ? "Last opened" : "Last modified"} ${a.name.toLowerCase()}`, rows: [["Size", bytes(ages[i])], ["Share", pct(ages[i], total)]] },
             }))}
           />
@@ -148,65 +148,80 @@ export function Age({ summary: s, scanId }: { summary: Summary; scanId: number }
 
       {shown("heatmap") && (
         <section className={`panel ${shown("buckets") ? "span-7" : "span-12"}`}>
-          <div className="panel-head">
-            <div>
-              <h2>File type × {by}</h2>
-              <p className="panel-sub">Which kinds of data go stale. Bright old cells are footage, photos or leftovers worth reviewing.</p>
-            </div>
-          </div>
+          <PanelHead
+            title={`File type × ${by}`}
+            help={`Which kinds of files go stale. Bright old cells are footage, photos or leftovers worth reviewing.${opened ? "" : " Click a cell to see those folders."}`}
+          />
           <div className="table-wrap">
-            <Heatmap rows={rows} cols={AGES.map((a) => ({ name: a.name, short: a.short }))} values={ageCat.map((col) => rows.map((r) => col[r.i]))} />
+            <Heatmap
+              rows={rows}
+              cols={AGES.map((a) => ({ name: a.name, short: a.short }))}
+              values={ageCat.map((col) => rows.map((r) => col[r.i]))}
+              onPick={opened ? undefined : (ri, ci) => onFolders({ kind: "filter", cat: rows[ri].i, age: ci })}
+            />
           </div>
         </section>
       )}
 
       {shown("dormant") && (
         <section className={`panel ${shown("oldfiles") ? "span-6" : "span-12"}`}>
-          <div className="panel-head">
-            <div>
-              <h2>{opened ? "Unopened folders" : "Dormant folders"}</h2>
-              <p className="panel-sub">Nothing anywhere inside {opened ? "was opened" : "changed"} in over a year. Right-click to archive or delete.</p>
-            </div>
-          </div>
+          <PanelHead
+            title={opened ? "Folders not opened in a year" : "Folders not changed in a year"}
+            help={`Nothing anywhere inside these folders was ${opened ? "opened" : "changed"} in over a year, so they are good candidates to archive. Click one to open it. Right-click for more.`}
+          >
+            {!opened && (
+              <button className="link-btn" style={{ fontSize: 13 }} onClick={() => onFolders({ kind: "question", id: "unchanged" })}>
+                See all
+              </button>
+            )}
+          </PanelHead>
           {dormant.rows === null && <SkelBars n={8} />}
           {dormant.rows?.length === 0 && !dormant.failed && (
             <div className="state-box">
               <Art figure={Settle} width={100} label="Settled layers" plate="var(--surface)" />
-              <span className="muted">{opened ? "None — something in every folder was opened in the last year" : "None — everything was touched in the last year"}</span>
+              <span className="muted">{opened ? "None: something inside every folder was opened in the last year" : "None: something inside every folder changed in the last year"}</span>
             </div>
           )}
           {dormant.failed && (
             <div className="state-box">
-              <span className="muted">Couldn't load {opened ? "unopened" : "dormant"} folders.</span>
+              <span className="muted">Couldn't load the folders not {opened ? "opened" : "changed"} in a year.</span>
               <button className="link-btn" onClick={dormant.retry}>Try again</button>
             </div>
           )}
-          {dormant.rows && dormant.rows.length > 0 && <FolderBars rows={dormant.rows} color={AGES[5].color} valueLabel={opened ? "Unopened size" : "Dormant size"} opened={opened} />}
+          {dormant.rows && dormant.rows.length > 0 && (
+            <FolderBars rows={dormant.rows} color={AGES[5].color} valueLabel={opened ? "Not opened in a year" : "Not changed in a year"} opened={opened} onOpen={(id) => onFolders({ kind: "open", id })} />
+          )}
         </section>
       )}
 
       {shown("oldfiles") && (
         <section className={`panel ${shown("dormant") ? "span-6" : "span-12"}`}>
-          <div className="panel-head">
-            <div>
-              <h2>{opened ? "Folders with the most files not opened" : "Folders with the most old files"}</h2>
-              <p className="panel-sub">{opened ? "Bytes not opened in a year, inside folders that may still be in use — review before deleting." : "Old bytes inside folders that may still be active — review before deleting."}</p>
-            </div>
-          </div>
+          <PanelHead
+            title={opened ? "Folders with the most files not opened" : "Folders with the most old files"}
+            help={`${opened ? "Files not opened in a year" : "Old files"} can sit inside folders that are still in use, so check before deleting. Click a folder to open it.`}
+          >
+            {!opened && (
+              <button className="link-btn" style={{ fontSize: 13 }} onClick={() => onFolders({ kind: "question", id: "old" })}>
+                See all
+              </button>
+            )}
+          </PanelHead>
           {oldest.rows === null && <SkelBars n={8} />}
           {oldest.rows?.length === 0 && !oldest.failed && (
             <div className="state-box">
               <Art figure={Settle} width={100} label="Settled layers" plate="var(--surface)" />
-              <span className="muted">{opened ? "None — no folder holds files not opened in a year" : "None — no folders hold files older than a year"}</span>
+              <span className="muted">{opened ? "None: no folder holds files not opened in a year" : "None: no folder holds files older than a year"}</span>
             </div>
           )}
           {oldest.failed && (
             <div className="state-box">
-              <span className="muted">Couldn't load folders with {opened ? "unopened" : "old"} files.</span>
+              <span className="muted">Couldn't load the folders with {opened ? "files not opened" : "old files"}.</span>
               <button className="link-btn" onClick={oldest.retry}>Try again</button>
             </div>
           )}
-          {oldest.rows && oldest.rows.length > 0 && <FolderBars rows={oldest.rows} color={AGES[4].color} valueLabel={opened ? "Not opened" : "Old files"} opened={opened} />}
+          {oldest.rows && oldest.rows.length > 0 && (
+            <FolderBars rows={oldest.rows} color={AGES[4].color} valueLabel={opened ? "Not opened" : "Old files"} opened={opened} onOpen={(id) => onFolders({ kind: "open", id })} />
+          )}
         </section>
       )}
     </div>

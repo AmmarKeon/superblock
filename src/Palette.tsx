@@ -42,6 +42,7 @@ export function Palette({
     out.push({ id: "pick", label: "Scan a folder…", auxiliaryData: { group: "Scan" } });
     out.push({ id: "settings", label: "Settings", auxiliaryData: { group: "App" } });
     out.push({ id: "update", label: "Check for updates", auxiliaryData: { group: "App" } });
+    out.push({ id: "keys", label: "Keyboard shortcuts", auxiliaryData: { group: "App", hint: "?" } });
     const theme = getTheme();
     THEME_CHOICES.forEach((t) =>
       out.push({ id: `theme:${t.value}`, label: `Theme: ${t.label}`, auxiliaryData: { group: "App", hint: t.value === theme ? "current" : undefined } }),

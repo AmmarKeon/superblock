@@ -2,14 +2,14 @@
 
 Superblock scans a drive, several drives or one folder, and ranks every folder in it by size. This folder explains everything the app does, what each number means, and what to expect in common and unusual situations.
 
-New here? Read [Getting started](getting-started.md), then [Concepts](concepts.md). The words in Concepts, such as *hotspot*, *dormant* and *old files*, are used everywhere else.
+New here? Read [Getting started](getting-started.md), then [Concepts](concepts.md). The few terms in Concepts, such as *hotspot* and *old files*, are explained in one line wherever they appear in the app.
 
 ## Using the app
 
 | Page | What it covers |
 |---|---|
 | [Getting started](getting-started.md) | Install, run the first scan, update, uninstall |
-| [Concepts](concepts.md) | What the app measures: size, hotspots, dormant folders, old files, file types, age, hidden and double-counted bytes |
+| [Concepts](concepts.md) | What the app measures: size, hotspots, folders not changed in a year, old files, file types, age, hidden and double-counted bytes |
 | [The interface](interface.md) | The window: sidebar, home screen, scan prompt, scanning screen, header, tabs, the pencil, legends, tooltips, toasts, layout on small screens |
 | [Scanning](scanning.md) | Choosing what to scan, skipping folders, what the scanner reads and skips, cancelling, rescanning |
 | [Right-click menu and Recycle Bin](actions.md) | Every action on a folder, and exactly what moving to the Recycle Bin or Trash does |

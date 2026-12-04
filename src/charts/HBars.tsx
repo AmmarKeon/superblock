@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { useTip, type TipContent } from "./tip";
 
 export type HBar = {
@@ -11,6 +11,16 @@ export type HBar = {
   swatch?: boolean;
   /** Extra attributes for the row, e.g. folder data for the right-click menu. */
   attrs?: Record<string, string | number | undefined>;
+  /** Makes the row a button, e.g. "Show Video in Folders". */
+  pick?: { label: string; run: () => void };
+};
+
+/** Enter or Space on a row that acts like a button. */
+export const pickKey = (run: () => void) => (e: KeyboardEvent) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    run();
+  }
 };
 
 /** Ranked horizontal bars, one baseline, value at the tip column. */
@@ -21,11 +31,14 @@ export function HBars({ items, max }: { items: HBar[]; max?: number }) {
     <div className="hbars" onPointerLeave={hide}>
       {items.map((it) => (
         <div
-          className="hbar"
+          className={`hbar${it.pick ? " pickable" : ""}`}
           key={it.key}
           {...it.attrs}
-          title={typeof it.tip.title === "string" ? it.tip.title : undefined}
+          title={it.pick ? it.pick.label : typeof it.tip.title === "string" ? it.tip.title : undefined}
           onPointerMove={(e) => show(e, it.tip)}
+          {...(it.pick
+            ? { role: "button", tabIndex: 0, "aria-label": it.pick.label, onClick: it.pick.run, onKeyDown: pickKey(it.pick.run) }
+            : {})}
         >
           <div className="name">
             {it.swatch !== false && <i className="swatch" style={{ background: it.color }} aria-hidden="true" />}

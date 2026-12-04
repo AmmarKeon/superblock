@@ -9,7 +9,7 @@ Walk-throughs for common goals, then what the app does in unusual situations.
 1. Click `C:` in the sidebar and press **Scan**.
 2. On **Folders** (Browse), the top row is the biggest top-level folder, usually `Users`, `Windows` or `Program Files`. Click into it, and keep clicking the biggest row.
 3. Stop when the space is spread over several rows instead of one big one. That's where the space really is.
-4. Shortcut: switch **Show** to **Hotspots** to jump straight to those places.
+4. Shortcut: press **Where the space is** to jump straight to those places.
 5. Right-click a folder you don't need › **Move to Recycle Bin…**, confirm, then empty the Recycle Bin to get the space back.
 
 Check the Overview too: a large **Not visible to the scan** figure means part of the used space is in files the scan can't read (page file, hibernation file, restore points, other users' folders). See [Troubleshooting](troubleshooting.md#scanned-is-less-than-the-drives-used-space).
@@ -20,18 +20,18 @@ Scan the drive that holds them. In Browse, go to `SteamLibrary › steamapps ›
 
 ### "Find stuff I haven't touched in years"
 
-1. **Age** tab: **Dormant folders** lists the biggest folders where nothing changed for a year.
-2. For a ranked view with more rows: Folders › **All folders**, **Rank by Dormant**.
-3. Hover a bar to see when the newest change inside happened.
+1. **Age** tab: **Folders not changed in a year** lists the biggest folders where nothing changed for a year.
+2. For a ranked view with more rows: Folders › **Not changed in a year**.
+3. Hover a bar to see when the last change inside happened.
 4. Archive to an external drive or delete.
 
 ### "Where are all my videos (or photos, archives…)?"
 
-Folders › **Hotspots**, **Rank by Type**, pick *Video*. Each row's value is the video inside that folder. For a scan-wide view, see the **File types** tab.
+Folders › **By type** › *Video*. Each row's value is the video inside that folder. For a scan-wide view, see the **File types** tab.
 
 ### "Clean up developer junk"
 
-Search `node_modules`, `target`, `.gradle`, `__pycache__`, `.venv` or `obj` in Folders with **Show: All folders**. Every match across the scan is listed by size. Old project folders show up on the Age tab's dormant list too.
+Search `node_modules`, `target`, `.gradle`, `__pycache__`, `.venv` or `obj` in Folders with More options › **Show: All folders**. Every match across the scan is listed by size. Old project folders show up on the Age tab's "Folders not changed in a year" list too.
 
 ### "What ate 20 GB since last week?"
 

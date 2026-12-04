@@ -66,3 +66,23 @@ export const SettingsIcon = (p: P) => (
     <circle cx="12" cy="12" r="3" />
   </Svg>
 );
+
+export const ChevronDownIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="m6 9 6 6 6-6" />
+  </Svg>
+);
+
+export const KeyboardIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M10 8h.01" />
+    <path d="M12 12h.01" />
+    <path d="M14 8h.01" />
+    <path d="M16 12h.01" />
+    <path d="M18 8h.01" />
+    <path d="M6 8h.01" />
+    <path d="M7 16h10" />
+    <path d="M8 12h.01" />
+    <rect width="20" height="16" x="2" y="4" rx="2" />
+  </Svg>
+);

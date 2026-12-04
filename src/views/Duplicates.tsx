@@ -28,7 +28,7 @@ import {
 import { ago, bytes, int, pct, plural } from "../lib/format";
 import { CATS } from "../lib/palette";
 import { usePref } from "../lib/prefs";
-import { fileManager, trashName, useShownLevel, useUi, type WidgetDef } from "../lib/ui";
+import { fileManager, trashName, useShown, useUi, type WidgetDef } from "../lib/ui";
 import { HBars } from "../charts/HBars";
 import { CatLegend } from "../components/ToggleLegend";
 import { folderAttrs } from "../components/FolderMenu";
@@ -36,17 +36,16 @@ import { Art } from "../components/Art";
 import { Fig } from "./Overview";
 
 export const DUPLICATES_WIDGETS: WidgetDef[] = [
-  { id: "figures", label: "Totals", group: "Numbers" },
+  { id: "figures", label: "Totals", group: "Numbers", simple: true },
   { id: "types", label: "Space you could free, by file type", group: "Charts" },
   { id: "drives", label: "Extra copies by drive", group: "Charts" },
   { id: "matrix", label: "What each pair of drives shares", group: "Tables" },
-  { id: "folders", label: "Duplicate folders", group: "Lists" },
-  { id: "sets", label: "Duplicate sets", group: "Lists" },
+  { id: "folders", label: "Duplicate folders", group: "Lists", simple: true },
+  { id: "sets", label: "Duplicate sets", group: "Lists", simple: true },
   { id: "linked", label: "Files that share space", group: "Lists" },
 ];
 
 /** Widgets shown in Essentials mode. */
-const DUPLICATES_ESSENTIALS = ["figures", "folders", "sets"];
 
 const SIZE_LABELS: Record<number, string> = { [64 << 10]: "64 KB", [1 << 20]: "1 MB", [10 << 20]: "10 MB", [100 << 20]: "100 MB" };
 const driveName = (root: string) => root.replace(/[\\/]+$/, "") || root;
@@ -76,7 +75,7 @@ function listenOnce() {
 }
 
 export function Duplicates({ summary, scanId, onMoved }: { summary: Summary; scanId: number; onMoved: (res: DupeApply) => void }) {
-  const shown = useShownLevel("duplicates", DUPLICATES_ESSENTIALS);
+  const shown = useShown("duplicates");
   const { hiddenCats } = useUi();
   const [ov, setOv] = useState<DupeOverview | null | undefined>(undefined);
   const [minSize, setMinSize] = usePref<number>(DUPE_MIN_KEY, DEFAULT_DUPE_MIN);

@@ -4,7 +4,7 @@ Every number in Superblock comes from one scan. This page defines what the app c
 
 ## Scan and scan target
 
-A **scan** walks a **scan target** once and builds a tree of every folder in it with sizes, file counts, file types and ages. All five tabs read from that one tree. Nothing is re-read from disk until you rescan.
+A **scan** walks a **scan target** once and builds a tree of every folder in it with sizes, file counts, file types and ages. All six tabs read from that one tree. Nothing is re-read from disk until you rescan.
 
 A scan target is one of:
 
@@ -67,18 +67,18 @@ Files fall into six **age buckets** by days since their last write:
 
 The age colours run from dark blue (new) to pale blue (old). On the dark background the oldest data is the brightest, because old data is usually what you are looking for.
 
-A folder's **newest change inside** is the most recent last-modified time of any file anywhere inside it.
+A folder's **last change inside** is the most recent last-modified time of any file anywhere inside it.
 
-## Old files and dormant folders
+## Old files and folders not changed in a year
 
 These two sound alike but answer different questions.
 
-- **Old files** are files whose last write was over a year ago. The figure counts files, wherever they are. A busy folder like `Windows` or `Program Files` changes every day but still holds gigabytes of old files, because most of what's inside was installed once and never rewritten.
-- A **dormant folder** is a folder where *nothing anywhere inside* changed in the last year: its newest change inside is over 365 days old. Dormant folders are good candidates to archive or delete, because nothing is using them.
+- **Old files** are files last changed over a year ago. The figure counts files, wherever they are. A busy folder like `Windows` or `Program Files` changes every day but still holds gigabytes of old files, because most of what's inside was installed once and never rewritten.
+- A folder **not changed in a year** is a folder where *nothing anywhere inside* changed in the last year: its last change inside is over 365 days old. These folders are good candidates to archive or delete, because nothing is using them. (The code calls them *dormant*; the app never does.)
 
-Dormant byte totals count only the outermost dormant folder. If `Projects\2019` is dormant, its subfolders are dormant too, but their bytes are counted once, under `2019`. The *number* of dormant folders does count every one of them.
+Those totals count only the outermost such folder. If `Projects\2019` was not changed in a year, its subfolders weren't either, but their bytes are counted once, under `2019`. The *number* of folders not changed in a year does count every one of them.
 
-A folder with no files at all has no newest change, so it is never dormant. Empty folders are counted separately.
+A folder with no files at all has no last change inside, so it is never counted here. Empty folders are counted separately.
 
 ## Last opened
 
@@ -92,13 +92,13 @@ A photo or a game is never rewritten, but you may open it every week. **Last ope
 
 Each scanned drive is **Reliable**, **Partial** or **Unavailable**. *Partial* means some files have no recorded open; those fall back to their last modified time, and the app says "from N% of files". *Unavailable* drives are left out of every last-opened figure, with the reason shown. A file that was changed counts as opened at that moment, so *last opened* is never earlier than *last modified*.
 
-An **unopened folder** is one where nothing anywhere inside was opened for a year. Like [dormant folders](#old-files-and-dormant-folders), the byte total counts only the outermost one. It is a stronger sign than not changed: a folder can stay unchanged and still be used every day.
+A folder **not opened in a year** is one where nothing anywhere inside was opened for a year. Like [folders not changed in a year](#old-files-and-folders-not-changed-in-a-year), the byte total counts only the outermost one. It is a stronger sign than not changed: a folder can stay unchanged and still be used every day.
 
 Opening something from Superblock (**Open**, **Show in Explorer**) does not change any of these times.
 
 ## Hotspots
 
-A **hotspot** is a folder where the bytes actually live. A folder is a hotspot when both are true:
+A **hotspot** is a folder where the space actually lives, not just the parent of one big subfolder. A folder is a hotspot when both are true:
 
 1. It holds at least 1/10,000 of everything scanned (so tiny folders don't flood the list).
 2. No single subfolder holds half or more of its size.
