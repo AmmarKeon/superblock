@@ -107,8 +107,8 @@ _Avoid_: Filtered, excluded, muted
 ## Age
 
 **Last modified**:
-The last time a file's contents were written. The only time Superblock uses.
-_Avoid_: Last used, last accessed, last opened, touched
+The last time a file's contents were written. The default time for every age figure; see **Last opened** for the other.
+_Avoid_: Last used, last accessed, touched
 
 **Age bucket**:
 One of six ranges of time since last modified: this week, this month, last 6 months, last year, 1–3 years, over 3 years.

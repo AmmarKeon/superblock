@@ -89,6 +89,8 @@ pub fn list_dir(dir: &str, _dev: u64) -> Result<Vec<RawEntry>, u32> {
                     data.ftLastWriteTime.dwLowDateTime,
                     data.ftLastWriteTime.dwHighDateTime,
                 ),
+                atime: filetime_to_unix(data.ftLastAccessTime.dwLowDateTime, data.ftLastAccessTime.dwHighDateTime),
+                btime: filetime_to_unix(data.ftCreationTime.dwLowDateTime, data.ftCreationTime.dwHighDateTime),
                 hardlink: None,
             });
         }

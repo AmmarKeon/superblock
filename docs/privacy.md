@@ -16,6 +16,8 @@ Even if code tried to reach a server, the window would block the request.
 
 The scanner reads only names, sizes, times and attributes. It never opens or reads the contents of your files.
 
+On macOS, last-opened dates come from Spotlight, which Superblock asks on your Mac with one local query per scanned folder. Nothing leaves the machine. On Windows and Linux the dates come from the same listing as everything else, and the only extra read is one Windows setting (`NtfsDisableLastAccessUpdate`) that says whether Windows records opens.
+
 ### Download sources
 
 If you turn on **Find where downloads came from** in Settings, Superblock reads one more thing for the files it looks at: the note your system keeps on a downloaded file about the site it came from. It is metadata, not the file's contents, but it can show which sites you visit, so it is off until you turn it on.
