@@ -137,7 +137,7 @@ _Avoid_: Unused, idle, abandoned
 ## Downloads and copies
 
 **Download source**:
-The website a file was downloaded from, as the operating system recorded it. Shown as the site name (`github.com`). (Issue #7.)
+The website a file was downloaded from, as the operating system recorded it. Shown as the site name (`github.com`).
 _Avoid_: Origin, URL, referrer
 
 **Duplicate set**:

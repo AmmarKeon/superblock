@@ -11,3 +11,4 @@ pub mod history;
 pub mod opened;
 pub mod query;
 pub mod scan;
+pub mod sources;

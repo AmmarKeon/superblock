@@ -128,6 +128,14 @@ The drive's own *used* figure, from the operating system, rarely matches the sca
 
 OneDrive, Dropbox and iCloud can keep a file in the cloud and leave only a placeholder on disk. On Windows, Superblock spots these through the file's *offline* and *recall on access* attributes. It counts them separately as **cloud-only files** and leaves them out of folder sizes, because they use no disk space. It never downloads them: reading attributes doesn't trigger a download.
 
+## Download sources
+
+Windows, macOS and some Linux downloaders write a small note on each downloaded file saying where it came from. Superblock can read that note (never the file itself) and add up your downloads by **download source**, the site (`github.com`) the file came from. Sites are grouped by their main domain, so `dl.google.com` and `drive.google.com` both count as `google.com`, and web addresses are shown without anything after the `?`.
+
+It is off until you turn on **Find where downloads came from** in Settings. When it is on, the folder details panel shows **Downloaded from** for the files directly inside that folder (the first 5,000 of them), and **All download sources** can search the whole scan, skipping system folders like `Windows`, `Program Files`, `/usr` and `/System`. You can cancel that search at any time. Files with no note, drives that can't hold one (FAT and exFAT) and systems without file attributes show **Unknown source**. Superblock never guesses from a file name.
+
+Results stay in memory with the scan. They are dropped when you move a folder to the Recycle Bin or Trash, and when you turn the setting off.
+
 ## Empty folders
 
 A readable folder with no files and no subfolders. In a tree of nested empty folders, only the innermost ones count, because the others still contain a folder. Folders the scan couldn't read are never counted as empty.

@@ -14,6 +14,7 @@ import { SegBar, type Seg } from "../charts/SegBar";
 import { CatLegend } from "../components/ToggleLegend";
 import { folderAttrs } from "../components/FolderMenu";
 import { Art } from "../components/Art";
+import { DownloadedFrom } from "../components/DownloadedFrom";
 
 export const FOLDERS_WIDGETS: WidgetDef[] = [
   { id: "detail", label: "Folder details panel", group: "Lists" },
@@ -258,7 +259,7 @@ export function Folders({
           <span className="p files-count num">{plural(cwdDetail.folder.own_files, "file")}, not in any subfolder</span>
         </span>
         <span className="barcell">
-          <span className="sizebar" style={{ width: `${Math.max(2, (filesHere / topKey) * 100)}%`, background: "#4a4945", borderRadius: 4 }} />
+          <span className="sizebar" style={{ width: `${Math.max(2, (filesHere / topKey) * 100)}%`, background: "var(--files-here)", borderRadius: 4 }} />
         </span>
         <span className="size">{bytes(filesHere)}</span>
         <span className="share">{pct(filesHere, cwdSize)}</span>
@@ -481,6 +482,7 @@ export function Folders({
           detail={detail}
           total={summary.total}
           sources={summary.used_sources}
+          scanId={scanId}
           onSelect={(id) => (browse ? enter(id) : setSelected(id))}
           onRankInside={(d) => enter(d.folder.id)}
           canEnter={!browse || detail?.folder.id !== cwd}
@@ -494,6 +496,7 @@ function DetailPanel({
   detail,
   total,
   sources,
+  scanId,
   onSelect,
   onRankInside,
   canEnter,
@@ -501,6 +504,7 @@ function DetailPanel({
   detail: Detail | null;
   total: number;
   sources: UsedSource[];
+  scanId: number;
   onSelect: (id: number) => void;
   onRankInside: (d: Detail) => void;
   canEnter: boolean;
@@ -632,6 +636,8 @@ function DetailPanel({
           </div>
         </div>
       )}
+
+      <DownloadedFrom folderId={f.id} scanId={scanId} />
 
       <div className="actions">
         {inTauri && <Button label={`Show in ${fileManager}`} variant="primary" size="sm" onClick={() => revealItemInDir(f.path)} />}

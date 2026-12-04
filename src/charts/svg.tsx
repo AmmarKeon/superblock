@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { bytes, compact, date, int, pct, pctOf } from "../lib/format";
-import { CATS, SEQ } from "../lib/palette";
+import { CATS, NEUTRAL, SEQ } from "../lib/palette";
 import { useTip, useWidth } from "./tip";
 
 /** Clean tick values for a 0..max axis. */
@@ -158,7 +158,7 @@ export function Pareto({ points, marks }: { points: [number, number][]; marks: n
             const mx = x(marks[i === 0 ? 0 : 1]);
             return (
               <g key={target}>
-                <line x1={mx} x2={mx} y1={y(target)} y2={y(0)} stroke="#5b5a55" strokeWidth={1} />
+                <line x1={mx} x2={mx} y1={y(target)} y2={y(0)} stroke={NEUTRAL.guide} strokeWidth={1} />
                 <circle cx={mx} cy={y(target)} r={4} fill={SEQ} stroke="var(--surface)" strokeWidth={2} />
                 <text x={mx + 8} y={y(target) + 14} style={{ fill: "var(--ink-2)" }}>
                   {target}% of bytes
@@ -193,7 +193,7 @@ export function ExtScatter({ exts }: { exts: Ext[] }) {
   const catBytes = new Map<number, number>();
   for (const e of pts) catBytes.set(e.cat, (catBytes.get(e.cat) ?? 0) + e.bytes);
   const colored = [...catBytes.entries()].filter(([c]) => c !== 8).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c]) => c);
-  const colorOf = (c: number) => (colored.includes(c) ? CATS[c].color : "#6f6e69");
+  const colorOf = (c: number) => (colored.includes(c) ? CATS[c].color : NEUTRAL.other);
 
   const lx = { min: 0, max: Math.ceil(Math.log10(Math.max(10, ...pts.map((p) => p.count)))) };
   const ly = {
@@ -248,7 +248,7 @@ export function ExtScatter({ exts }: { exts: Ext[] }) {
                   y1={y(avg)}
                   x2={x(10 ** lx.max)}
                   y2={y(avg * 10 ** lx.max)}
-                  stroke="#3a3a37"
+                  stroke={NEUTRAL.axis}
                   strokeWidth={1}
                 />
               </g>
@@ -316,7 +316,7 @@ export function ExtScatter({ exts }: { exts: Ext[] }) {
           </span>
         ))}
         <span>
-          <i className="swatch" style={{ background: "#6f6e69" }} />
+          <i className="swatch" style={{ background: NEUTRAL.other }} />
           Everything else
         </span>
         <span className="faint">x: file count · y: total size · both log scale</span>
@@ -341,10 +341,10 @@ export function Heatmap({
   const max = Math.max(1, ...values.flat());
   const total = values.flat().reduce((a, b) => a + b, 0);
   const shade = (v: number) => {
-    if (v <= 0) return { bg: "#1f1f1e", fg: "var(--ink-3)" };
+    if (v <= 0) return { bg: NEUTRAL.heatEmpty, fg: "var(--ink-3)" };
     const t = Math.sqrt(v / max); // sqrt: small cells still show, empty-ish ones stay dark
     const mix = Math.round(12 + t * 88);
-    return { bg: `color-mix(in oklab, #86b6ef ${mix}%, #1f1f1e)`, fg: t > 0.62 ? "#0b0b0b" : "var(--ink)" };
+    return { bg: `color-mix(in oklab, ${NEUTRAL.heatFull} ${mix}%, ${NEUTRAL.heatEmpty})`, fg: t > 0.62 ? NEUTRAL.heatInkFull : "var(--ink)" };
   };
   return (
     <div

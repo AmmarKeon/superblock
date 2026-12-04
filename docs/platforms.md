@@ -28,12 +28,15 @@ See [Last opened](concepts.md#last-opened) for what it means. How each system pr
 
 Not used: browser history, Windows Jump Lists, Recent Items, Prefetch, ShellBags, `recently-used.xbel`.
 
+Download sources (off by default, see [Concepts](concepts.md#download-sources)): the `Zone.Identifier` stream of each file, read-only. Edge, Chrome, Firefox and Outlook write it; most command-line tools do not, and FAT and exFAT drives cannot hold it.
+
 ## macOS
 
 - **Drives**: `/` and each volume under `/Volumes`.
 - **Listing**: standard directory listing without following symlinks.
 - **One file system per scan**: a scan never crosses into another mounted volume.
 - **Hard links**: each file is counted once.
+- **Download sources**: the `kMDItemWhereFroms` attribute (Safari, Chrome, Firefox, Mail, AirDrop), then the app in `com.apple.quarantine` when no address was recorded.
 - **Privacy prompts**: macOS protects folders like Desktop, Documents, Downloads, Photos and Mail. The first scan may trigger prompts, or those folders may show as *not readable*. To scan everything, give Superblock **Full Disk Access** in System Settings › Privacy & Security.
 - **Names**: *Finder*, *Trash*, <kbd>⌘</kbd>.
 
@@ -43,6 +46,7 @@ Not used: browser history, Windows Jump Lists, Recent Items, Prefetch, ShellBags
 - **One file system per scan**: scanning `/` doesn't enter `/proc`, `/sys`, `/dev`, `/run`, network shares or other disks mounted inside.
 - **btrfs subvolumes**: `/home`, `/var/log` and other subvolumes of the same disk are part of the scan, so scanning `/` counts them as folders inside it. Each subvolume is counted once, at the first place it's mounted: a second mount of the same subvolume, the subvolumes seen again through a top-level mount (such as `/mnt/btrfs/@home`) and unmounted snapshots (snapper, Docker) are skipped.
 - **Hard links**: each file is counted once.
+- **Download sources**: the `user.xdg.origin.url` and `user.xdg.referrer.url` attributes, written by Chromium and Chrome, `wget --xattr` and `curl --xattr`, not by Firefox. Filesystems without `user.*` attributes show *Unknown source*.
 - **Permissions**: run as your user, folders owned by root (`/root`, parts of `/var`) are *not readable*. That's expected.
 - **Trash** follows the freedesktop.org standard, so files appear in your desktop's Trash.
 - **Names**: *file manager*, *Trash*, <kbd>Ctrl</kbd>.

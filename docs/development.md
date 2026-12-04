@@ -23,7 +23,7 @@ src/
   views/           Home, Scanning, Overview, Folders, Types, Age, Growth
   components/      ScanDialog, FolderMenu (+ TrashDialog), Customize, ToggleLegend, Art
   charts/          SegBar, HBars, svg.tsx (Timeline, Pareto, ExtScatter, Heatmap, HistoryLine), tip.tsx
-  lib/             api.ts, format.ts, palette.ts, prefs.ts, ui.tsx, icons.tsx, mock.ts, demo.ts
+  lib/             api.ts, format.ts, palette.ts, prefs.ts, theme.ts, ui.tsx, icons.tsx, mock.ts, demo.ts
   styles.css       tokens, components, container queries
 scripts/           icons, README art, screenshots, release file names, toolchain env
 docs/              these pages, and docs/media for README images
@@ -60,12 +60,30 @@ docs/              these pages, and docs/media for README images
 
 - **No hard-coded prose about data.** Every number and sentence that describes the scan is computed from it.
 - **Numbers** go through `lib/format.ts`: binary units, at most one decimal, never exponents.
-- **Colours** come from `lib/palette.ts`. Category order is fixed forever, because it's the colour-blind-safety mechanism; never reorder or cycle it.
+- **Colours** are CSS custom properties, never hex values in components. See [Colour tokens](#colour-tokens).
 - **Any element that is a folder** spreads `folderAttrs(folder, size)` so the global right-click handler finds it.
 - **Widgets** are declared per tab as `*_WIDGETS` and checked with `useShown(tab)(id)`, so the pencil can list and hide them.
 - **Settings** go through `usePref` / `readPref` / `writePref` with the `superblock:` prefix, wrapped so the app works without storage.
 - **Figures** from Hairline go through `components/Art.tsx`.
 - **Motion** follows the rules in the design notes: no animation on keyboard actions, only first-render staggers, `prefers-reduced-motion` respected.
+
+## Colour tokens
+
+Every colour is a custom property in `src/styles.css`, with one value per theme:
+
+- `:root` holds the dark set. `@media (prefers-color-scheme: light)` switches to the light set when the page has no `data-theme`, and `:root[data-theme="light"]` applies it when chosen. The guard `:root:where(:not([data-theme="dark"]))` lets an explicit choice beat the system both ways. The light set appears twice, identically: keep the two blocks in step.
+- `lib/theme.ts` holds the choice (`superblock:theme`: `system`, `light` or `dark`). `main.tsx` hands it to Astryx's `<Theme mode>`, which sets `data-theme` on `<html>` (or removes it for System), so Astryx's own components (dialogs, the command menu, segmented controls) follow too. In Tauri it also calls `getCurrentWindow().setTheme()` so the title bar matches. `?theme=light` or `?theme=dark` in the URL forces a theme for one page load without saving it.
+- `lib/palette.ts` maps each category to `var(--cat-1)` … `var(--cat-9)` and each age bucket to `var(--age-1)` … `var(--age-6)`, plus `GREW`, `SHRANK`, `SEQ` and the `NEUTRAL` marks. Charts use these strings as-is, so a theme switch repaints without re-rendering. Category order is fixed forever, because it's the colour-blind-safety mechanism; never reorder or cycle it.
+
+| Group | Tokens |
+|---|---|
+| Surfaces and ink | `--bg`, `--surface`, `--raised`, `--line`, `--ink`, `--ink-2`, `--ink-3`, `--grid`, `--accent`, `--scrollbar` |
+| Categories, fixed slots | `--cat-1` Video … `--cat-9` Other |
+| Age, one hue | `--age-1` This week … `--age-6` Over 3 years: lightest-is-oldest on dark, darkest-is-oldest on light |
+| Growth and chart neutrals | `--seq`, `--grew`, `--shrank`, `--centre-line`, `--axis-line`, `--guide-line`, `--space-hidden`, `--space-free`, `--files-here`, `--dot-other`, `--heat-empty`, `--heat-full`, `--heat-ink-full` |
+| Chrome | `--meter-track`, `--warn`, `--danger`, `--danger-soft`, `--tip-bg`, `--menu-bg`, `--menu-sep`, `--menu-hover`, `--row-selected`, `--skel-hi`, `--shadow-tip`, `--shadow-menu`, `--figure-*` (Hairline strokes) |
+
+When you change a category or age colour, run the dataviz palette validator against each theme's own surface (`#1a1a19` dark, `#fcfcfb` light): categorical slots 1–8 without `--ordinal` (slot 9, Other, is a deliberate grey), the age ramp with `--ordinal`.
 
 ## Building
 
@@ -105,6 +123,7 @@ The dev profile builds without debug info and optimises dependencies once (`opt-
 | `&mode=hotspot` | Set the Folders **Show** mode |
 | `&open=D:\SteamLibrary\steamapps\common` | Start browsing inside that demo folder |
 | `&rail=closed` | Start with the sidebar hidden |
+| `&theme=light` (or `dark`) | Force a theme for this page load, without saving it |
 
 Make a fixture from your own disk (it stays gitignored and is never bundled into builds):
 
@@ -120,7 +139,7 @@ Without `--dump`, the example just times a scan.
 |---|---|
 | `node scripts/icons.mjs` | `src-tauri/icons/*` from `src/assets/logo-small.svg` (≤48 px) and `logo.svg` (larger), including a multi-size `icon.ico`. Uses headless Edge (`BROWSER` overrides the path) |
 | `node scripts/readme-art.mjs` | `docs/media/logo.svg` and the three download buttons |
-| `bash scripts/screenshots.sh` | `docs/media/*.png` from the demo data with headless Edge, 1440 px wide at 2× scale |
+| `bash scripts/screenshots.sh` | `docs/media/*.png` from the demo data with headless Edge, 1440 px wide at 2× scale, in the dark theme (the README's). `THEME=light` writes light ones to `docs/media/light/` instead; `PORT` points it at another dev server |
 | `src-tauri/linux/io.github.AmmarKeon.superblock.metainfo.xml` | AppStream metadata shipped in the AppImage, `.deb` and `.rpm`. Add a `<release>` entry for each version |
 
 ## Continuous integration

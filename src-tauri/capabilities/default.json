@@ -18,6 +18,7 @@
       ]
     },
     "dialog:allow-open",
+    "core:window:allow-set-theme",
     "updater:default",
     "process:allow-restart"
   ]
