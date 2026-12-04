@@ -141,8 +141,16 @@ The website a file was downloaded from, as the operating system recorded it. Sho
 _Avoid_: Origin, URL, referrer
 
 **Duplicate set**:
-Files with exactly the same contents, wherever they are. One copy is kept; the rest are *extra copies*. (Issue #8.)
-_Avoid_: Clone, redundant files
+Files with exactly the same contents, wherever they are. One copy is kept; the rest are *extra copies*. Hard links and clones of one file are one copy, not a set. (Issue #8.)
+_Avoid_: Clone (it means a copy-on-write clone here), copy on its own (ambiguous), redundant files
+
+**Duplicate folder**:
+A folder whose every file is in a duplicate set and that holds the same names and contents as another folder, subfolders included.
+_Avoid_: Mirror, backup folder
+
+**Shares space**:
+Several names (hard links) or clones of one file that use the drive once. Not a duplicate: removing one frees nothing.
+_Avoid_: Linked file, double count
 
 **Space you could free**:
 The bytes freed by keeping one copy of every duplicate set.

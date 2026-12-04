@@ -116,7 +116,7 @@ Anywhere a folder appears, in lists, charts, the details panel or the growth lis
 |---|---|
 | <kbd>Ctrl</kbd> + <kbd>K</kbd> (<kbd>⌘</kbd> + <kbd>K</kbd> on Mac) | Command menu: jump to a tab, scan a drive, or find any folder by name |
 | <kbd>Ctrl</kbd> + <kbd>B</kbd> | Hide or show the sidebar |
-| <kbd>1</kbd> – <kbd>5</kbd> | Switch tabs |
+| <kbd>1</kbd> – <kbd>6</kbd> | Switch tabs |
 | <kbd>/</kbd> | Search folders |
 | <kbd>Backspace</kbd> | Go up one folder |
 | <kbd>↑</kbd> <kbd>↓</kbd>, <kbd>Enter</kbd> | Move through the list, open a folder |
@@ -128,8 +128,9 @@ Anywhere a folder appears, in lists, charts, the details panel or the growth lis
 ## Good to know
 
 - **It never touches the internet.** No updates, telemetry, fonts or analytics. The app's content security policy only allows its own files and its local bridge to the scanner.
+- **It reads file contents only when you ask.** A scan never opens a file. The Duplicates tab's **Find duplicates** is the one exception: after a prompt that says what it reads, it opens files that might be duplicates, read-only, only to compare them. Nothing leaves your computer.
 - **Everything stays on your computer.** Scan history lives in your user app-data folder; settings live in the app's local storage.
-- **Fast.** On Windows it lists folders with `FindFirstFileExW` in large-fetch mode across many threads, and never opens a file. A 250 GB system drive with 1.3 million files takes about 25 seconds without admin rights.
+- **Fast.** On Windows it lists folders across many threads, and a scan never opens a file. A 250 GB system drive with 1.3 million files takes about 25 seconds without admin rights.
 - **Shortcuts aren't followed.** Junctions and symlinks are skipped, so nothing is counted twice. On macOS and Linux a scan stays on one filesystem (no `/proc`, `/sys` or network mounts) and hard-linked files are counted once.
 - **Cloud-only files** from OneDrive or Dropbox are counted separately, because they use no disk.
 - **Windows hard links**: system folders hard-link many files, and Windows reports each link, so a full-drive total can come out slightly above "used". The Overview shows that amount on its own.

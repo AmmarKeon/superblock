@@ -17,7 +17,7 @@ From top to bottom:
   - Clicking any other row opens the [scan prompt](#scan-prompt). It never starts a scan by itself.
   - Rows are disabled while a scan is running.
 - **Scan a folder…** opens your system's folder picker, then the scan prompt for that folder.
-- **Shortcut hints** at the bottom. They change with the screen: on the tabs they include <kbd>1</kbd>–<kbd>5</kbd>, <kbd>R</kbd> and <kbd>/</kbd>; while scanning, <kbd>Esc</kbd>.
+- **Shortcut hints** at the bottom. They change with the screen: on the tabs they include <kbd>1</kbd>–<kbd>6</kbd>, <kbd>R</kbd> and <kbd>/</kbd>; while scanning, <kbd>Esc</kbd>.
 
 ## Home screen
 
@@ -65,7 +65,7 @@ After a scan, the top of the main area shows:
 
 ## Tabs
 
-Below the header: the **pencil** button, then the five tabs. Click a tab or press <kbd>1</kbd>–<kbd>5</kbd>. On narrow windows the tab strip scrolls sideways. The app remembers the last tab, and opens on **Folders** the first time.
+Below the header: the **pencil** button, then the six tabs. Click a tab or press <kbd>1</kbd>–<kbd>6</kbd>. On narrow windows the tab strip scrolls sideways. The app remembers the last tab, and opens on **Folders** the first time.
 
 | Tab | What it answers |
 |---|---|

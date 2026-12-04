@@ -27,6 +27,14 @@ If you turn on **Find where downloads came from** in Settings, Superblock reads 
 - **Linux**: the `user.xdg.origin.url` and `user.xdg.referrer.url` attributes.
 
 It only reads the files in a folder you open in the details panel, or the whole scan when you ask. The results stay in memory, are never written to history, settings or logs, and are forgotten when you turn the setting off or move the folder to the Recycle Bin or Trash. Lists show the site only. The full address is copied only when you pick **Copy download address**. Nothing is sent anywhere.
+## Finding duplicates
+
+There is one exception, and it only happens when you start it. The [Duplicates](tabs/duplicates.md) tab's **Find duplicates** reads the contents of files that might be duplicates, to compare them. A prompt says so first and shows how many files and bytes it would read.
+
+- It reads only files that share a size with another file and are above the minimum size you chose: first the first and last 64 KB, then the whole file where those match.
+- Files are opened read-only and never changed. On Linux the last-access time is left alone where the system allows it.
+- Cloud-only files are never read, because that would download them.
+- Contents are turned into a short fingerprint (a BLAKE3 hash) held in memory to compare files. Nothing is saved to disk, sent anywhere or kept after the app closes.
 
 Scan results live only in the app's memory. Nothing is written to a temporary folder or cache while scanning, and closing the app frees everything. The only scan data saved to disk is the Growth history below.
 
