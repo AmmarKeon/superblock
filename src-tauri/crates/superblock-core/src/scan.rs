@@ -3,6 +3,7 @@
 //! split across file categories and file ages, and its children.
 
 use crate::fsys::{self, EntryKind, SEP};
+use crate::opened::{self, Tally, UsedSource};
 use parking_lot::Mutex;
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet};
@@ -29,8 +30,8 @@ pub fn category(ext: &str) -> usize {
     }
 }
 
-/// Age bucket from the number of days since the last write.
-fn age_bucket(days: i64) -> usize {
+/// Age bucket from the number of days since the last write (or open).
+pub(crate) fn age_bucket(days: i64) -> usize {
     match days {
         d if d < 7 => 0,
         d if d < 30 => 1,
@@ -71,6 +72,10 @@ pub struct Node {
     pub denied: bool,
     pub age: [u64; AGES],
     pub cat: [u64; CATS],
+    /// Bytes by last-opened bucket, like `age`; see `opened.rs`.
+    pub used_age: [u64; AGES],
+    /// Newest last-opened time of any file inside.
+    pub newest_used: i64,
     /// Child folder indices, largest first.
     pub children: Vec<u32>,
     /// Number of nodes in this subtree as laid out in `Scan::nodes` (itself included).
@@ -119,6 +124,10 @@ pub struct Scan {
     pub months: Vec<u64>,
     pub months_older: u64,
     pub age_cat: [[u64; CATS]; AGES],
+    /// Last-opened bucket × category, from drives whose last-opened times are usable.
+    pub used_age_cat: [[u64; CATS]; AGES],
+    /// Where last-opened times came from and how far to trust them, one per root.
+    pub used_sources: Vec<UsedSource>,
     pub cloud_bytes: u64,
     pub cloud_files: u64,
     pub denied: u64,
@@ -154,6 +163,8 @@ pub struct FileEntry {
     pub size: u64,
     /// Last write time, seconds since the Unix epoch.
     pub mtime: i64,
+    /// Last opened (issue #6), or the last write when no open was recorded, as the scan counted it.
+    pub opened: i64,
     /// File ID (Windows, 0 on FAT) or inode (macOS, Linux). Same ID in one drive = same file.
     pub file_id: u128,
     /// A cloud-only placeholder: listed, never read.
@@ -189,6 +200,8 @@ struct Ctx<'a> {
     /// Mount table for this scan, read once: workers borrow it, they never lock.
     fs: fsys::Devices,
     index_min: u64,
+    /// macOS: Spotlight's last-used dates, which replace st_atime.
+    spot: Option<opened::Spot>,
 }
 
 struct Tree {
@@ -196,19 +209,20 @@ struct Tree {
     kids: Vec<Tree>,
     /// This folder's files for the file index; `node` is filled in when flattening.
     files: Vec<FileEntry>,
+    used: Tally,
 }
 
 fn walk(ctx: &Ctx, path: &str, name: String, depth: u16, dev: u64) -> Tree {
     let mut node = Node { name, depth, ..Default::default() };
     if ctx.progress.cancel.load(Relaxed) {
-        return Tree { node, kids: Vec::new(), files: Vec::new() };
+        return Tree { node, kids: Vec::new(), files: Vec::new(), used: Tally::default() };
     }
     let entries = match ctx.fs.list_dir(path, dev) {
         Ok(e) => e,
         Err(_) => {
             node.denied = true;
             ctx.progress.denied.fetch_add(1, Relaxed);
-            return Tree { node, kids: Vec::new(), files: Vec::new() };
+            return Tree { node, kids: Vec::new(), files: Vec::new(), used: Tally::default() };
         }
     };
 
@@ -219,6 +233,8 @@ fn walk(ctx: &Ctx, path: &str, name: String, depth: u16, dev: u64) -> Tree {
     let mut local_age_cat = [[0u64; CATS]; AGES];
     let (mut cloud_b, mut cloud_n) = (0u64, 0u64);
     let mut files = Vec::new();
+    let mut used = Tally::default();
+    let spot = ctx.spot.as_ref().map(|s| (s.dir(path), s.bundle_date(path)));
 
     for e in entries {
         if matches!(e.kind, EntryKind::File | EntryKind::Cloud) && e.size > 0 && e.size >= ctx.index_min {
@@ -228,6 +244,11 @@ fn walk(ctx: &Ctx, path: &str, name: String, depth: u16, dev: u64) -> Tree {
                 name: e.name.as_str().into(),
                 size: e.size,
                 mtime: e.mtime,
+                opened: match spot {
+                    Some((dir, bundle)) => dir.and_then(|m| m.get(&e.name)).copied().unwrap_or(0).max(bundle),
+                    None => e.atime,
+                }
+                .max(e.mtime),
                 file_id: e.file_id,
                 cloud: e.kind == EntryKind::Cloud,
                 multi_link: e.hardlink.is_some(),
@@ -261,6 +282,17 @@ fn walk(ctx: &Ctx, path: &str, name: String, depth: u16, dev: u64) -> Tree {
         node.cat[cat] += e.size;
         node.newest = node.newest.max(e.mtime);
         local_age_cat[age][cat] += e.size;
+
+        let atime = match spot {
+            Some((dir, bundle)) => dir.and_then(|m| m.get(&e.name)).copied().unwrap_or(0).max(bundle),
+            None => e.atime,
+        };
+        // Writing a file opens it; with no recorded open, last modified stands in.
+        let opened_at = atime.max(e.mtime);
+        let used_age = age_bucket(((ctx.now - opened_at) / 86_400).max(0));
+        node.used_age[used_age] += e.size;
+        node.newest_used = node.newest_used.max(opened_at);
+        used.count(atime, e.mtime, e.btime, used_age, cat, e.size);
 
         let months_ago = months_ago(ctx.now_month, e.mtime);
         if months_ago < MONTHS {
@@ -326,12 +358,15 @@ fn walk(ctx: &Ctx, path: &str, name: String, depth: u16, dev: u64) -> Tree {
     node.size = node.own_size;
     node.files = node.own_files as u64;
     absorb(&mut node, &kids);
-    Tree { node, kids, files }
+    for k in &kids {
+        used.add(&k.used);
+    }
+    Tree { node, kids, files, used }
 }
 
 fn flatten(tree: Tree, parent: u32, out: &mut Vec<Node>, index: &mut Vec<FileEntry>) -> u32 {
     let idx = out.len() as u32;
-    let Tree { mut node, mut kids, files } = tree;
+    let Tree { mut node, mut kids, files, .. } = tree;
     node.parent = parent;
     kids.sort_unstable_by(|a, b| b.node.size.cmp(&a.node.size));
     out.push(node);
@@ -353,8 +388,10 @@ fn absorb(node: &mut Node, kids: &[Tree]) {
         node.files += n.files;
         node.dirs += n.dirs + 1;
         node.newest = node.newest.max(n.newest);
+        node.newest_used = node.newest_used.max(n.newest_used);
         for i in 0..AGES {
             node.age[i] += n.age[i];
+            node.used_age[i] += n.used_age[i];
         }
         for i in 0..CATS {
             node.cat[i] += n.cat[i];
@@ -395,6 +432,8 @@ pub fn run_at(roots: &[String], exclude: &[String], progress: &Progress, now: i6
 /// The full form: also says how small a file the file index keeps.
 pub fn run_with(roots: &[String], exclude: &[String], progress: &Progress, opts: Options, now: i64) -> Scan {
     let started = std::time::Instant::now();
+    // Each root's last-opened source, judged before reading any file (macOS: one Spotlight query).
+    let (bases, spot) = opened::prepare(roots);
     let ctx = Ctx {
         now,
         now_month: month_of(now),
@@ -409,7 +448,10 @@ pub fn run_with(roots: &[String], exclude: &[String], progress: &Progress, opts:
         },
         exclude: exclude.iter().map(|p| fsys::norm_key(p)).collect(),
         fs: fsys::Devices::new(),
+        spot,
     };
+    let check_opens = cfg!(windows);
+    let mut used_sources = Vec::with_capacity(roots.len());
 
     // Directory listing is I/O bound; more threads than cores keeps NVMe queues full.
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(8) * 2;
@@ -421,19 +463,32 @@ pub fn run_with(roots: &[String], exclude: &[String], progress: &Progress, opts:
     let tree = pool.install(|| {
         if roots.len() == 1 {
             let r = &roots[0];
-            walk(&ctx, r, r.clone(), 0, ctx.fs.device_of(r))
+            let t = walk(&ctx, r, r.clone(), 0, ctx.fs.device_of(r));
+            used_sources.push(opened::decide(r, bases[0], &t.used, check_opens));
+            t
         } else {
             // One synthetic root with each drive as a child, scanned in parallel.
             let mut kids: Vec<Tree> = roots
                 .par_iter()
                 .map(|r| walk(&ctx, r, r.clone(), 1, ctx.fs.device_of(r)))
                 .collect();
+            for ((r, b), k) in roots.iter().zip(&bases).zip(&kids) {
+                used_sources.push(opened::decide(r, *b, &k.used, check_opens));
+            }
             kids.retain(|k| !k.node.denied || k.node.size > 0);
             let mut node = Node { name: ALL_DRIVES.to_string(), ..Default::default() };
             absorb(&mut node, &kids);
-            Tree { node, kids, files: Vec::new() }
+            Tree { node, kids, files: Vec::new(), used: Tally::default() }
         }
     });
+    let mut used_age_cat = [[0u64; CATS]; AGES];
+    for src in used_sources.iter().filter(|s| s.usable()) {
+        for a in 0..AGES {
+            for c in 0..CATS {
+                used_age_cat[a][c] += src.age_cat[a][c];
+            }
+        }
+    }
     let root = if roots.len() == 1 { roots[0].clone() } else { ALL_DRIVES.to_string() };
 
     let mut nodes = Vec::with_capacity(progress.dirs.load(Relaxed) as usize + 1);
@@ -453,6 +508,8 @@ pub fn run_with(roots: &[String], exclude: &[String], progress: &Progress, opts:
         months,
         months_older,
         age_cat: g.age_cat.into_inner(),
+        used_age_cat,
+        used_sources,
         cloud_bytes,
         cloud_files,
         denied: progress.denied.load(Relaxed),
@@ -515,6 +572,7 @@ impl Scan {
             a.dirs = a.dirs.saturating_sub(n.dirs + 1);
             for i in 0..AGES {
                 a.age[i] = a.age[i].saturating_sub(n.age[i]);
+                a.used_age[i] = a.used_age[i].saturating_sub(n.used_age[i]);
             }
             for i in 0..CATS {
                 a.cat[i] = a.cat[i].saturating_sub(n.cat[i]);
@@ -564,6 +622,7 @@ impl Scan {
         for a in 0..AGES {
             for c in 0..CATS {
                 self.age_cat[a][c] = self.age_cat[a][c].saturating_sub(gone.age_cat[a][c]);
+                self.used_age_cat[a][c] = self.used_age_cat[a][c].saturating_sub(gone.used_age_cat[a][c]);
             }
         }
         self.cloud_bytes = self.cloud_bytes.saturating_sub(gone.cloud_bytes);
@@ -624,6 +683,9 @@ impl Scan {
             }
         }
         self.age_cat[age][cat] = self.age_cat[age][cat].saturating_sub(f.size);
+        // Last opened (issue #6): the same file comes off the last-opened buckets too.
+        let used = age_of(self.scanned_at, f.opened);
+        self.used_age_cat[used][cat] = self.used_age_cat[used][cat].saturating_sub(f.size);
         let ago = months_ago(month_of(self.scanned_at), f.mtime);
         match self.months.get_mut(ago) {
             Some(m) => *m = m.saturating_sub(f.size),
@@ -639,6 +701,7 @@ impl Scan {
             a.size = a.size.saturating_sub(f.size);
             a.files = a.files.saturating_sub(1);
             a.age[age] = a.age[age].saturating_sub(f.size);
+            a.used_age[used] = a.used_age[used].saturating_sub(f.size);
             a.cat[cat] = a.cat[cat].saturating_sub(f.size);
             p = a.parent;
         }
@@ -679,6 +742,8 @@ mod tests {
             months,
             months_older: 0,
             age_cat,
+            used_age_cat: [[0; CATS]; AGES],
+            used_sources: Vec::new(),
             cloud_bytes: 0,
             cloud_files: 0,
             denied: 0,

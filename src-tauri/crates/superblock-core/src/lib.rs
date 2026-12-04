@@ -9,6 +9,7 @@ pub mod fs_win;
 pub mod dupes;
 pub mod fsys;
 pub mod history;
+pub mod opened;
 pub mod query;
 pub mod scan;
 pub mod sources;

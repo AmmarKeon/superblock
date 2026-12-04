@@ -15,7 +15,7 @@ let fixture: Promise<Fixture> | null = null;
 const load = (): Promise<Fixture> =>
   (fixture ??= fetch("/fixture.json")
     .then((r) => r.json() as Promise<Fixture>)
-    .then((f) => ({ ...f, summary: Object.assign({ roots: [f.summary.root], excluded: [], dormant_bytes: 0, dormant_folders: 0 }, f.summary) })));
+    .then((f) => ({ ...f, summary: Object.assign({ roots: [f.summary.root], excluded: [], dormant_bytes: 0, dormant_folders: 0, used_ages: [0, 0, 0, 0, 0, 0], used_age_cat: [], used_total: 0, used_coverage: 1, used_sources: [], unopened_bytes: 0, unopened_folders: 0 }, f.summary) })));
 
 const listeners: Record<string, ((p: unknown) => void)[]> = {};
 export function mockListen(event: string, cb: (p: unknown) => void) {

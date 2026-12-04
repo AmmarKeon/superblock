@@ -19,6 +19,10 @@ pub struct RawEntry {
     pub size: u64,
     /// Last write time, seconds since the Unix epoch.
     pub mtime: i64,
+    /// Last access time as the OS recorded it (Windows, Linux), seconds since the epoch; 0 = unknown.
+    pub atime: i64,
+    /// Creation time where the listing gives it for free (Windows); 0 = unknown.
+    pub btime: i64,
     /// (device, inode) for files with more than one hard link, so they are counted once.
     pub hardlink: Option<(u64, u64)>,
     /// The file's identity on its volume: the 128-bit file ID on Windows (0 when the

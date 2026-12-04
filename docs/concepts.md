@@ -52,7 +52,7 @@ You can switch categories off in the [legends](interface.md#legends-that-switch-
 
 ## Age and last modified
 
-Every file has a **last modified** time: the last time its contents were written. Superblock never uses last-accessed times, because most systems don't update them reliably.
+Every file has a **last modified** time: the last time its contents were written. This is the time every age figure uses unless you switch the [Age tab](tabs/age.md) to *Last opened* (see [Last opened](#last-opened) below).
 
 Files fall into six **age buckets** by days since their last write:
 
@@ -79,6 +79,22 @@ These two sound alike but answer different questions.
 Dormant byte totals count only the outermost dormant folder. If `Projects\2019` is dormant, its subfolders are dormant too, but their bytes are counted once, under `2019`. The *number* of dormant folders does count every one of them.
 
 A folder with no files at all has no newest change, so it is never dormant. Empty folders are counted separately.
+
+## Last opened
+
+A photo or a game is never rewritten, but you may open it every week. **Last opened** is the last time a file was opened, as your operating system recorded it. Superblock reads it from the same listing as everything else; it never opens a file to find out.
+
+| System | Where it comes from | Trusted when |
+|---|---|---|
+| Windows | The drive's last access time | Windows is recording opens on that drive (see [Platforms](platforms.md#last-opened-per-system)) |
+| macOS | Spotlight's *last used* date, one query per scanned folder | Spotlight has dates for the drive |
+| Linux | The file's access time | The drive isn't mounted with `noatime` |
+
+Each scanned drive is **Reliable**, **Partial** or **Unavailable**. *Partial* means some files have no recorded open; those fall back to their last modified time, and the app says "from N% of files". *Unavailable* drives are left out of every last-opened figure, with the reason shown. A file that was changed counts as opened at that moment, so *last opened* is never earlier than *last modified*.
+
+An **unopened folder** is one where nothing anywhere inside was opened for a year. Like [dormant folders](#old-files-and-dormant-folders), the byte total counts only the outermost one. It is a stronger sign than not changed: a folder can stay unchanged and still be used every day.
+
+Opening something from Superblock (**Open**, **Show in Explorer**) does not change any of these times.
 
 ## Hotspots
 

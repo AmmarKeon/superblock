@@ -6,6 +6,15 @@ export type Drive = { root: string; label: string; fs: string; kind: string; tot
 
 export type Progress = { files: number; dirs: number; bytes: number; denied: number; current: string; elapsed_ms: number };
 
+/** Where one scan root's last-opened times come from and how far to trust them. */
+export type UsedSource = {
+  root: string;
+  kind: "reliable" | "partial" | "unavailable";
+  /** Share of files (0..1) with a recorded last-opened time. */
+  coverage: number;
+  reason: string;
+};
+
 export type Summary = {
   root: string;
   roots: string[];
@@ -35,6 +44,14 @@ export type Summary = {
   pareto_marks: [number, number, number, number];
   empty_folders: number;
   hotspots: number;
+  /** Bytes by last-opened bucket, from drives whose last-opened times can be trusted. */
+  used_ages: number[];
+  used_age_cat: number[][];
+  used_total: number;
+  used_coverage: number;
+  used_sources: UsedSource[];
+  unopened_bytes: number;
+  unopened_folders: number;
 };
 
 export type FolderRow = {
@@ -51,12 +68,14 @@ export type FolderRow = {
   denied: boolean;
   age: number[];
   cat: number[];
+  used_age: number[];
+  newest_used: number;
   children: number;
   key: number;
 };
 
 export type Mode = "hotspot" | "total" | "own";
-export type Sort = "size" | "cold" | "dormant" | "cat" | "files";
+export type Sort = "size" | "cold" | "dormant" | "cat" | "files" | "notopened" | "unopened";
 export type Query = {
   mode: Mode;
   sort: Sort;

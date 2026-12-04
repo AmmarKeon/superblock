@@ -6,6 +6,8 @@ Key <kbd>4</kbd>. How old the data is, by last-modified time, and which folders 
 
 Read [Old files and dormant folders](../concepts.md#old-files-and-dormant-folders) first; this tab is built on the difference.
 
+At the top, a switch picks the measure for the whole tab: **Last changed** (default) or **Last opened** (see [Last opened](../concepts.md#last-opened)). With *Last opened* the totals, the age bars, the heatmap and both lists use when files were opened, and **Unopened folders** replaces *Dormant folders*. If no scanned drive records opens, the switch says why and the tab stays on *Last changed*. Drives that can't be trusted are left out, and when only some files have a recorded open the tab says *from N% of files*.
+
 Blocks (pencil): **Totals**, **Bytes by last modified**, **File type × last modified**, **Dormant folders**, **Folders with the most old files**.
 
 ## Totals
@@ -18,6 +20,8 @@ Blocks (pencil): **Totals**, **Bytes by last modified**, **File type × last mod
 | Changed this month | Bytes in files written in the last 30 days |
 
 ## Bytes by last modified
+
+(With *Last opened* this is *Bytes by last opened*, and the heatmap is *File type × last opened*.)
 
 A bar for each of the six [age buckets](../concepts.md#age-and-last-modified), from *This week* to *Over 3 years*, in the age colours. Hover for bytes and share.
 
@@ -32,6 +36,10 @@ What it shows at a glance:
 - *Apps & games* is often bright in old columns even on an active system, because installed files are written once.
 
 Hidden categories drop their rows.
+
+## Unopened folders
+
+With *Last opened*, the list shows the largest folders where nothing inside was opened for a year, outermost only. The *Folders with the most old files* list becomes the folders with the most bytes not opened in a year.
 
 ## Dormant folders
 

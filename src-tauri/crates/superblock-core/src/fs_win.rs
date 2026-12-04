@@ -145,11 +145,16 @@ fn list_dir_ids(dir: &str) -> IdListing {
             let raw = unsafe { std::slice::from_raw_parts(name_ptr, name_len) };
             if !is_dots(raw) {
                 let t = info.LastWriteTime as u64;
+                let a = info.LastAccessTime as u64;
+                let c = info.CreationTime as u64;
                 out.push(RawEntry {
                     name: String::from_utf16_lossy(raw),
                     kind: kind(info.FileAttributes),
                     size: info.EndOfFile.max(0) as u64,
                     mtime: filetime_to_unix(t as u32, (t >> 32) as u32),
+                    // Last opened (issue #6) and creation time, from the same record.
+                    atime: filetime_to_unix(a as u32, (a >> 32) as u32),
+                    btime: filetime_to_unix(c as u32, (c >> 32) as u32),
                     hardlink: None,
                     file_id: u128::from_le_bytes(info.FileId.Identifier),
                 });
@@ -198,7 +203,12 @@ fn list_dir_find(dir: &str) -> Result<Vec<RawEntry>, u32> {
                 name: String::from_utf16_lossy(raw),
                 kind: kind(data.dwFileAttributes),
                 size: ((data.nFileSizeHigh as u64) << 32) | data.nFileSizeLow as u64,
-                mtime: filetime_to_unix(data.ftLastWriteTime.dwLowDateTime, data.ftLastWriteTime.dwHighDateTime),
+                mtime: filetime_to_unix(
+                    data.ftLastWriteTime.dwLowDateTime,
+                    data.ftLastWriteTime.dwHighDateTime,
+                ),
+                atime: filetime_to_unix(data.ftLastAccessTime.dwLowDateTime, data.ftLastAccessTime.dwHighDateTime),
+                btime: filetime_to_unix(data.ftCreationTime.dwLowDateTime, data.ftCreationTime.dwHighDateTime),
                 hardlink: None,
                 file_id: 0,
             });
