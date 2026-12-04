@@ -16,6 +16,18 @@ Even if code tried to reach a server, the window would block the request.
 
 The scanner reads only names, sizes, times and attributes. It never opens or reads the contents of your files.
 
+On macOS, last-opened dates come from Spotlight, which Superblock asks on your Mac with one local query per scanned folder. Nothing leaves the machine. On Windows and Linux the dates come from the same listing as everything else, and the only extra read is one Windows setting (`NtfsDisableLastAccessUpdate`) that says whether Windows records opens.
+
+### Download sources
+
+If you turn on **Find where downloads came from** in Settings, Superblock reads one more thing for the files it looks at: the note your system keeps on a downloaded file about the site it came from. It is metadata, not the file's contents, but it can show which sites you visit, so it is off until you turn it on.
+
+- **Windows**: the `Zone.Identifier` stream of the file, at most 4 KB, read-only (`HostUrl`, `ReferrerUrl`, `ZoneId`).
+- **macOS**: the `kMDItemWhereFroms` attribute, and if there is none, the app named in `com.apple.quarantine`.
+- **Linux**: the `user.xdg.origin.url` and `user.xdg.referrer.url` attributes.
+
+It only reads the files in a folder you open in the details panel, or the whole scan when you ask. The results stay in memory, are never written to history, settings or logs, and are forgotten when you turn the setting off or move the folder to the Recycle Bin or Trash. Lists show the site only. The full address is copied only when you pick **Copy download address**. Nothing is sent anywhere.
+
 Scan results live only in the app's memory. Nothing is written to a temporary folder or cache while scanning, and closing the app frees everything. The only scan data saved to disk is the Growth history below.
 
 ## What is stored, and where

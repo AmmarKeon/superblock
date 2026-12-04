@@ -131,6 +131,7 @@ Right-click any folder anywhere (rows, bars, chart labels, the details panel, th
 - **App**: **Settings** and **Keyboard shortcuts**.
 - **Scan**: **Rescan** (same skip list, no prompt), **Scan all drives**, **Scan C: …** for each drive, **Scan a folder…**. A target already scanned this session reads **Open all drives** or **Open C: …** and opens its results instantly, like clicking it in the sidebar.
 - **Folders**: type two or more letters to find folders by name across the whole scan, with size and path. Picking one opens the Folders tab inside that folder.
+- **App**: **Settings**, and **Theme: System**, **Theme: Light** and **Theme: Dark**. The one in use is marked *current*.
 
 Drive commands follow the sidebar rule: a target scanned this session opens instantly, anything else asks first. **Rescan** (or <kbd>R</kbd>) reuses the current skip list without asking. To change the list, click the *N skipped* note in the header, or right-click any folder and choose **Skip in future scans**.
 
@@ -156,6 +157,12 @@ The layout adapts to the window's width, not the screen's:
 - The window can shrink to 760 × 540.
 
 Hiding the sidebar gives the main area about 260 px more.
+
+## Light and dark
+
+The app follows your system's light or dark setting, and switches when the system does, without a restart. To fix one, open **Settings › Theme** and pick **System**, **Light** or **Dark**, or type *theme* in the command menu. The choice is saved on this computer and also sets the window's title bar.
+
+Every chart keeps the same colours in the same places in both themes; only their shade changes, so a category or an age bucket looks like itself either way. The age colours always make the oldest files stand out most: lightest on dark, darkest on light.
 
 ## Motion
 

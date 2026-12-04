@@ -3,6 +3,7 @@ import { CommandPalette } from "@astryxdesign/core/CommandPalette";
 import { api, type Drive } from "./lib/api";
 import { bytes } from "./lib/format";
 import { targetKey } from "./lib/ui";
+import { THEME_CHOICES, getTheme, setTheme, type ThemeChoice } from "./lib/theme";
 
 type Item = { id: string; label: string; auxiliaryData: { group: string; hint?: string; path?: string } };
 
@@ -42,8 +43,13 @@ export function Palette({
     out.push({ id: "settings", label: "Settings", auxiliaryData: { group: "App" } });
     out.push({ id: "update", label: "Check for updates", auxiliaryData: { group: "App" } });
     out.push({ id: "keys", label: "Keyboard shortcuts", auxiliaryData: { group: "App", hint: "?" } });
+    const theme = getTheme();
+    THEME_CHOICES.forEach((t) =>
+      out.push({ id: `theme:${t.value}`, label: `Theme: ${t.label}`, auxiliaryData: { group: "App", hint: t.value === theme ? "current" : undefined } }),
+    );
     return out;
-  }, [views, drives, hasScan, scanned]);
+    // isOpen: rebuilt on open, so "current" marks the theme in use now.
+  }, [views, drives, hasScan, scanned, isOpen]);
 
   const searchSource = useMemo(
     () => ({
@@ -73,7 +79,14 @@ export function Palette({
       searchSource={searchSource}
       label="Commands and folders"
       value=""
-      onValueChange={(id) => id && onPick(id)}
+      onValueChange={(id) => {
+        if (!id) return;
+        // Theme commands apply here; everything else goes to the app.
+        if (id.startsWith("theme:")) {
+          setTheme(id.slice("theme:".length) as ThemeChoice);
+          onOpenChange(false);
+        } else onPick(id);
+      }}
       renderItem={(item) => (
         <span className="pal-item">
           <span className="pal-main">

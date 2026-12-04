@@ -31,7 +31,7 @@ Folders › **By type** › *Video*. Each row's value is the video inside that f
 
 ### "Clean up developer junk"
 
-Search `node_modules`, `target`, `.gradle`, `__pycache__`, `.venv` or `obj` in Folders with More options › **Show: All folders**. Every match across the scan is listed by size. Old project folders show up on the Age tab's dormant list too.
+Search `node_modules`, `target`, `.gradle`, `__pycache__`, `.venv` or `obj` in Folders with More options › **Show: All folders**. Every match across the scan is listed by size. Old project folders show up on the Age tab's "Folders not changed in a year" list too.
 
 ### "What ate 20 GB since last week?"
 

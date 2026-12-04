@@ -48,7 +48,7 @@ Use the pencil next to the tabs to choose which charts, numbers and tables each 
 
 <img src="docs/media/hotspots.png" width="100%" alt="The Hotspots ranking across all drives: camera footage, laptop backups and game folders ranked by size">
 
-**Where the space is** (hotspots) ranks the folders where the space actually lives: the ones where no single subfolder holds half. That skips the obvious `C:\` → `C:\Users` → `C:\Users\you` chain and goes straight to `Camera`, `Backups` and `steamapps`. You can also rank every folder, only the files directly inside, or by **dormant**, **old files**, **file count** or one **file type**.
+**Where the space is** (hotspots) ranks the folders where the space actually lives: the ones where no single subfolder holds half. That skips the obvious `C:\` → `C:\Users` → `C:\Users\you` chain and goes straight to `Camera`, `Backups` and `steamapps`. You can also rank every folder, only the files directly inside, or by **not changed in a year**, **old files**, **not opened in a year**, **file count** or one **file type**.
 
 ### What kind of files
 

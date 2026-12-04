@@ -76,10 +76,10 @@ export function Overview({ summary: s, onGo, onFolders }: { summary: Summary; on
     pick: s.cats[i] > 0 ? { label: `Show ${c.name} in Folders`, run: () => onFolders({ kind: "filter", cat: i }) } : undefined,
   }));
   if (hidden > 0) {
-    segs.push({ value: hidden, color: "#4a4945", tip: { title: "Not visible to the scan", rows: [["Size", bytes(hidden)]] } });
+    segs.push({ value: hidden, color: "var(--space-hidden)", tip: { title: "Not visible to the scan", rows: [["Size", bytes(hidden)]] } });
   }
   if (s.disk_free) {
-    segs.push({ value: s.disk_free, color: "#3a3a37", tip: { title: "Free", rows: [["Size", bytes(s.disk_free)]] } });
+    segs.push({ value: s.disk_free, color: "var(--space-free)", tip: { title: "Free", rows: [["Size", bytes(s.disk_free)]] } });
   }
 
   const figs: [string, React.ReactNode][] = [
@@ -146,13 +146,13 @@ export function Overview({ summary: s, onGo, onFolders }: { summary: Summary; on
               <>
                 {hidden > 0 && (
                   <span>
-                    <i className="swatch" style={{ background: "#4a4945" }} />
+                    <i className="swatch" style={{ background: "var(--space-hidden)" }} />
                     Not visible to the scan
                   </span>
                 )}
                 {s.disk_free != null && (
                   <span>
-                    <i className="swatch" style={{ background: "#3a3a37" }} />
+                    <i className="swatch" style={{ background: "var(--space-free)" }} />
                     Free
                   </span>
                 )}
@@ -225,7 +225,7 @@ export function Overview({ summary: s, onGo, onFolders }: { summary: Summary; on
               key: String(f.id),
               label: f.name,
               value: f.size,
-              color: "#3987e5",
+              color: "var(--seq)",
               swatch: false,
               display: bytes(f.size),
               attrs: folderAttrs(f, bytes(f.size)),
@@ -253,7 +253,7 @@ export function Overview({ summary: s, onGo, onFolders }: { summary: Summary; on
               key: String(i),
               label: `Depth ${i}`,
               value: d.bytes,
-              color: "#3987e5",
+              color: "var(--seq)",
               swatch: false,
               display: bytes(d.bytes),
               pick: i > 0 && d.bytes > 0 ? { label: `Show depth ${i} in Folders`, run: () => onFolders({ kind: "depth", depth: i }) } : undefined,

@@ -5,16 +5,18 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Plug, Query as QueryArt } from "@lucasmarkes/hairline/react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { api, inTauri, type Detail, type FolderRow, type Mode, type Query, type Sort, type Summary } from "../lib/api";
+import { api, inTauri, type UsedSource, type Detail, type FolderRow, type Mode, type Query, type Sort, type Summary } from "../lib/api";
 import { ago, bytes, int, pct, plural } from "../lib/format";
 import { AGES, CATS } from "../lib/palette";
 import { fileManager, isWindows, useShown, useUi, type WidgetDef } from "../lib/ui";
+import { anyOpened, noOpenedReason, openedNote, openedUsable, reasonText, sourceFor } from "../lib/opened";
 import { usePref } from "../lib/prefs";
 import { ChevronDownIcon, XIcon } from "../lib/icons";
 import { SegBar, type Seg } from "../charts/SegBar";
 import { CatLegend } from "../components/ToggleLegend";
 import { folderAttrs } from "../components/FolderMenu";
 import { Art } from "../components/Art";
+import { DownloadedFrom } from "../components/DownloadedFrom";
 
 export const FOLDERS_WIDGETS: WidgetDef[] = [
   { id: "detail", label: "Folder details panel", group: "Lists", simple: true },
@@ -38,6 +40,8 @@ export const RANK_OPTIONS: { value: Sort; label: string; title: string; unit: st
   { value: "size", label: "Size", title: "Total size of everything inside", unit: "" },
   { value: "dormant", label: "Not changed", title: "Size of folders not changed in a year, each listed once", unit: "not changed in a year" },
   { value: "cold", label: "Old files", title: "Bytes in files last changed over a year ago", unit: "in old files" },
+  { value: "notopened", label: "Not opened", title: "Bytes in files not opened in a year (needs a drive that records opens)", unit: "in files not opened in a year" },
+  { value: "unopened", label: "Not opened folders", title: "Size of folders where nothing inside was opened in a year, each listed once", unit: "in folders not opened in a year" },
   { value: "files", label: "Files", title: "Number of files inside", unit: "files", count: true },
   { value: "cat", label: "Type", title: "Bytes of one file type", unit: "" },
 ];
@@ -93,11 +97,12 @@ function catSegs(f: FolderRow, hidden: number[]): Seg[] {
   }));
 }
 
-function ageSegs(f: FolderRow): Seg[] {
+function ageSegs(f: FolderRow, opened = false): Seg[] {
+  const by = opened ? f.used_age : f.age;
   return AGES.map((a, i) => ({
-    value: f.age[i],
+    value: by[i],
     color: a.color,
-    tip: { title: `Last modified ${a.name.toLowerCase()}`, rows: [["Size", bytes(f.age[i])], ["Share", pct(f.age[i], f.size)]] },
+    tip: { title: `${opened ? "Last opened" : "Last modified"} ${a.name.toLowerCase()}`, rows: [["Size", bytes(by[i])], ["Share", pct(by[i], f.size)]] },
   }));
 }
 
@@ -135,6 +140,9 @@ export function Folders({
   const [age, setAge] = useState<number | null>(null);
   // A folder opened from the Growth tab, shown as a chip until you move on.
   const [fromGrowth, setFromGrowth] = useState<{ name: string; delta: number; missing: boolean } | null>(null);
+  // Last opened (issue #6): its two rankings only exist when some drive records opens.
+  const openedOk = anyOpened(summary);
+  const effSort: Sort = !openedOk && (sort === "notopened" || sort === "unopened") ? "size" : sort;
   const [depth, setDepth] = useState("any");
   // One level of the folder tree picked on the Overview chart: shows the files directly at that depth.
   const [atDepth, setAtDepth] = useState<number | null>(null);
@@ -282,8 +290,8 @@ export function Folders({
         ? {
             // One level below the current folder; a search looks through everything below it.
             mode: "total",
-            sort,
-            cat: sort === "cat" ? cat : undefined,
+            sort: effSort,
+            cat: effSort === "cat" ? cat : undefined,
             within: cwd,
             min_depth: 1,
             max_depth: debounced ? undefined : 1,
@@ -292,14 +300,14 @@ export function Folders({
           }
         : {
             mode,
-            sort,
-            cat: sort === "cat" ? cat : undefined,
+            sort: effSort,
+            cat: effSort === "cat" ? cat : undefined,
             max_depth: atDepth != null ? atDepth : depth === "any" ? undefined : Number(depth),
             min_depth: atDepth ?? 1,
             search: debounced || undefined,
             limit: age != null ? AGE_FETCH : 300,
           },
-    [browse, mode, sort, cat, depth, atDepth, debounced, cwd, age],
+    [browse, mode, effSort, cat, depth, atDepth, debounced, cwd, age],
   );
 
   useEffect(() => {
@@ -363,7 +371,7 @@ export function Folders({
     };
   }, [detailId, scanId]);
 
-  const rank = RANK_OPTIONS.find((o) => o.value === sort) ?? RANK_OPTIONS[0];
+  const rank = RANK_OPTIONS.find((o) => o.value === effSort) ?? RANK_OPTIONS[0];
   const counting = !!rank.count && age == null;
   const rows = result?.rows ?? [];
   const cwdSize = cwdDetail?.folder.size ?? summary.total;
@@ -418,7 +426,7 @@ export function Folders({
           <span className="p files-count num">{plural(cwdDetail.folder.own_files, "file")}, not in any subfolder</span>
         </span>
         <span className="barcell">
-          <span className="sizebar" style={{ width: `${Math.max(2, (filesHere / topKey) * 100)}%`, background: "#4a4945", borderRadius: 4 }} />
+          <span className="sizebar" style={{ width: `${Math.max(2, (filesHere / topKey) * 100)}%`, background: "var(--files-here)", borderRadius: 4 }} />
         </span>
         <span className="size">{bytes(filesHere)}</span>
         <span className="share">{pct(filesHere, cwdSize)}</span>
@@ -488,12 +496,20 @@ export function Folders({
             </div>
             <div>
               <span className="control-label">Rank by</span>
-              <SegmentedControl label="Rank by" size="sm" value={sort} onChange={(v) => setSort(v as Sort)}>
-                {RANK_OPTIONS.map((o) => (
+              <SegmentedControl label="Rank by" size="sm" value={effSort} onChange={(v) => setSort(v as Sort)}>
+                {RANK_OPTIONS.filter((o) => openedOk || (o.value !== "notopened" && o.value !== "unopened")).map((o) => (
                   <SegmentedControlItem key={o.value} value={o.value} label={o.label} />
                 ))}
               </SegmentedControl>
             </div>
+            {(effSort === "notopened" || effSort === "unopened") && openedNote(summary) && (
+              <span className="faint" style={{ alignSelf: "end" }}>{openedNote(summary)}</span>
+            )}
+            {!openedOk && summary.used_sources.length > 0 && (
+              <span className="faint" style={{ alignSelf: "end" }} title={noOpenedReason(summary)}>
+                Not-opened rankings are hidden: {noOpenedReason(summary)}
+              </span>
+            )}
             {sort === "cat" && (
               <div>
                 <label className="control-label" htmlFor="type-select">
@@ -666,7 +682,7 @@ export function Folders({
                 </span>
                 <span className="barcell">
                   <span className="sizebar" style={{ width: `${Math.max(2, (f.key / topKey) * 100)}%` }}>
-                    <SegBar segs={colorBy === "type" ? catSegs(f, hiddenCats) : ageSegs(f)} height={10} total={colorBy === "type" ? undefined : f.size} />
+                    <SegBar segs={colorBy === "type" ? catSegs(f, hiddenCats) : ageSegs(f, effSort === "notopened" || effSort === "unopened")} height={10} total={colorBy === "type" ? undefined : f.size} />
                   </span>
                 </span>
                 <span className="size">{fmtKey(f)}</span>
@@ -697,6 +713,8 @@ export function Folders({
         <DetailPanel
           detail={detail}
           total={summary.total}
+          sources={summary.used_sources}
+          scanId={scanId}
           onSelect={(id) => (browse ? enter(id) : setSelected(id))}
           onRankInside={(d) => enter(d.folder.id)}
           canEnter={!browse || detail?.folder.id !== cwd}
@@ -709,12 +727,16 @@ export function Folders({
 function DetailPanel({
   detail,
   total,
+  sources,
+  scanId,
   onSelect,
   onRankInside,
   canEnter,
 }: {
   detail: Detail | null;
   total: number;
+  sources: UsedSource[];
+  scanId: number;
   onSelect: (id: number) => void;
   onRankInside: (d: Detail) => void;
   canEnter: boolean;
@@ -735,6 +757,9 @@ function DetailPanel({
   const kidMax = detail.children[0]?.size || 1;
   const old = f.age[4] + f.age[5];
   const unchanged = f.newest > 0 && Date.now() / 1000 - f.newest > 365 * 86400;
+  const opened = openedUsable(sources, f.path);
+  const unopened = opened && f.newest_used > 0 && Date.now() / 1000 - f.newest_used > 365 * 86400;
+  const source = sourceFor(sources, f.path);
   const topCats = CATS.map((c, i) => ({ ...c, i, v: f.cat[i] }))
     .filter((c) => c.v > 0 && !hiddenCats.includes(c.i))
     .sort((a, b) => b.v - a.v)
@@ -781,6 +806,17 @@ function DetailPanel({
             </div>
             <div className="label">{unchanged ? "last change inside · not changed in a year" : "last change inside"}</div>
           </div>
+          {opened && (
+            <div title={source ? `${reasonText(source)}${source.kind === "partial" ? ` From ${pct(source.coverage, 1)} of files.` : ""}` : "Newest open of any file inside this folder"}>
+              <div className="value" style={{ fontSize: 15 }}>
+                {f.newest_used ? ago(f.newest_used) : "never"}
+              </div>
+              <div className="label">
+                {unopened ? "not opened in a year" : "last opened"}
+                {source?.kind === "partial" && <> · from {pct(source.coverage, 1)} of files</>}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -832,6 +868,8 @@ function DetailPanel({
           </div>
         </div>
       )}
+
+      <DownloadedFrom folderId={f.id} scanId={scanId} />
 
       <div className="actions">
         {inTauri && <Button label={`Show in ${fileManager}`} variant="primary" size="sm" onClick={() => revealItemInDir(f.path)} />}

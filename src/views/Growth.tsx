@@ -131,7 +131,7 @@ function Diverging({ rows, onPick }: { rows: Growth["rows"]; onPick: (r: Growth[
               <span>{name}</span>
             </div>
             <div className="track" style={{ position: "relative" }}>
-              <div style={{ position: "absolute", left: "50%", top: -3, bottom: -3, width: 1, background: "#3a3a37" }} />
+              <div style={{ position: "absolute", left: "50%", top: -3, bottom: -3, width: 1, background: "var(--centre-line)" }} />
               <div
                 style={{
                   position: "absolute",

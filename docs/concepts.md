@@ -52,7 +52,7 @@ You can switch categories off in the [legends](interface.md#legends-that-switch-
 
 ## Age and last modified
 
-Every file has a **last modified** time: the last time its contents were written. Superblock never uses last-accessed times, because most systems don't update them reliably.
+Every file has a **last modified** time: the last time its contents were written. This is the time every age figure uses unless you switch the [Age tab](tabs/age.md) to *Last opened* (see [Last opened](#last-opened) below).
 
 Files fall into six **age buckets** by days since their last write:
 
@@ -79,6 +79,22 @@ These two sound alike but answer different questions.
 Those totals count only the outermost such folder. If `Projects\2019` was not changed in a year, its subfolders weren't either, but their bytes are counted once, under `2019`. The *number* of folders not changed in a year does count every one of them.
 
 A folder with no files at all has no last change inside, so it is never counted here. Empty folders are counted separately.
+
+## Last opened
+
+A photo or a game is never rewritten, but you may open it every week. **Last opened** is the last time a file was opened, as your operating system recorded it. Superblock reads it from the same listing as everything else; it never opens a file to find out.
+
+| System | Where it comes from | Trusted when |
+|---|---|---|
+| Windows | The drive's last access time | Windows is recording opens on that drive (see [Platforms](platforms.md#last-opened-per-system)) |
+| macOS | Spotlight's *last used* date, one query per scanned folder | Spotlight has dates for the drive |
+| Linux | The file's access time | The drive isn't mounted with `noatime` |
+
+Each scanned drive is **Reliable**, **Partial** or **Unavailable**. *Partial* means some files have no recorded open; those fall back to their last modified time, and the app says "from N% of files". *Unavailable* drives are left out of every last-opened figure, with the reason shown. A file that was changed counts as opened at that moment, so *last opened* is never earlier than *last modified*.
+
+A folder **not opened in a year** is one where nothing anywhere inside was opened for a year. Like [folders not changed in a year](#old-files-and-folders-not-changed-in-a-year), the byte total counts only the outermost one. It is a stronger sign than not changed: a folder can stay unchanged and still be used every day.
+
+Opening something from Superblock (**Open**, **Show in Explorer**) does not change any of these times.
 
 ## Hotspots
 
@@ -111,6 +127,14 @@ The drive's own *used* figure, from the operating system, rarely matches the sca
 ## Cloud-only files
 
 OneDrive, Dropbox and iCloud can keep a file in the cloud and leave only a placeholder on disk. On Windows, Superblock spots these through the file's *offline* and *recall on access* attributes. It counts them separately as **cloud-only files** and leaves them out of folder sizes, because they use no disk space. It never downloads them: reading attributes doesn't trigger a download.
+
+## Download sources
+
+Windows, macOS and some Linux downloaders write a small note on each downloaded file saying where it came from. Superblock can read that note (never the file itself) and add up your downloads by **download source**, the site (`github.com`) the file came from. Sites are grouped by their main domain, so `dl.google.com` and `drive.google.com` both count as `google.com`, and web addresses are shown without anything after the `?`.
+
+It is off until you turn on **Find where downloads came from** in Settings. When it is on, the folder details panel shows **Downloaded from** for the files directly inside that folder (the first 5,000 of them), and **All download sources** can search the whole scan, skipping system folders like `Windows`, `Program Files`, `/usr` and `/System`. You can cancel that search at any time. Files with no note, drives that can't hold one (FAT and exFAT) and systems without file attributes show **Unknown source**. Superblock never guesses from a file name.
+
+Results stay in memory with the scan. They are dropped when you move a folder to the Recycle Bin or Trash, and when you turn the setting off.
 
 ## Empty folders
 

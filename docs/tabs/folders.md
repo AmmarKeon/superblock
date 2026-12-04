@@ -32,7 +32,7 @@ Under **More options** are the raw controls. They are open by default in **Full*
 | Control | Options | Default |
 |---|---|---|
 | **Show** | Browse, Hotspots, All folders, Directly inside | Browse (remembered) |
-| **Rank by** | Size, Not changed, Old files, Files, Type | Size |
+| **Rank by** | Size, Not changed, Old files, Not opened, Not opened folders, Files, Type | Size |
 | **Type** (only with Rank by Type) | One of the nine categories | Video |
 | **Depth** (not in Browse) | Any, 1, ≤2, ≤4 | Any |
 | **Colour by** | Type, Age | Type |
@@ -55,11 +55,13 @@ The value each row is ranked and measured by. The bar length, the number on the 
 |---|---|
 | Size | Folder size (in Direct files: size of its own files) |
 | Not changed | Size, if the folder was [not changed in a year](../concepts.md#old-files-and-folders-not-changed-in-a-year) and its parent wasn't; otherwise left out |
+| Not opened | Bytes in files not opened for over a year inside it (drives that don't record opens are left out) |
+| Not opened folders | Size, if nothing inside was opened for a year and its parent wasn't; otherwise left out. See [Last opened](../concepts.md#last-opened) |
 | Old files | Bytes in files unchanged for over a year inside it |
 | Files | Number of files inside it |
 | Type | Bytes of the chosen category inside it |
 
-Folders with a value of zero are left out, so *Rank by Not changed* lists only folders not changed in a year.
+Folders with a value of zero are left out, so *Rank by Not changed* lists only folders not changed in a year. *Not opened* and *Not opened folders* appear only when at least one scanned drive records opens; otherwise a line explains why they're hidden.
 
 ### Depth
 
@@ -124,8 +126,9 @@ Shows the selected folder. In Browse with nothing selected, it shows the folder 
 Its parts (each can be switched off with the pencil):
 
 - **Path** as clickable crumbs, and the folder name.
-- **Numbers**: size and share of the scan, files, subfolders, bytes directly inside, bytes in old files, and the newest change inside (*3 months ago*). If nothing inside changed for a year, the last label says *not changed in a year*. The label is *last change inside*.
+- **Numbers**: size and share of the scan, files, subfolders, bytes directly inside, bytes in old files, the last change inside (*3 months ago*) and, where the drive records it, when something inside was last opened. If nothing inside changed for a year, the last label says *not changed in a year*. The label is *last change inside*.
 - **File types in this folder**: a bar by category, with the top four categories and their shares.
+- **Last opened**: when anything inside was last opened (*2 years ago*), labelled *not opened in a year* when it was over a year ago, and *from N% of files* when the drive records only some opens. Hidden when the drive can't say. Hover for why.
 - **Last modified in this folder**: a bar by age bucket, labelling buckets that hold 5% or more.
 - **Subfolders**: up to 200 subfolders with sizes and small bars. Click one to go there (Browse) or select it (ranked modes).
 - **Show in Explorer** (Finder on Mac): opens the folder's parent with it selected.
