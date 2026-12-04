@@ -82,6 +82,30 @@ export type Growth = {
   history: { at: number; total: number; files: number; dirs: number }[];
 };
 
+export type SourceKind = "site" | "app" | "zone";
+export type SourcePass = "none" | "running" | "done" | "cancelled";
+/** One download source: a site's registrable domain, a downloading app, or a Windows zone. */
+export type SourceStat = { domain: string; kind: SourceKind; bytes: number; files: number; hosts: string[]; folders: number };
+export type SourceList = {
+  rows: SourceStat[];
+  matched: number;
+  checked_files: number;
+  unknown_files: number;
+  unknown_bytes: number;
+  folders_read: number;
+  capped: boolean;
+  pass: SourcePass;
+};
+export type SourceFile = { folder: number; folder_path: string; name: string; size: number; mtime: number; host: string; address: string | null };
+export type SourceProgress = {
+  folders_done: number;
+  folders_total: number;
+  files_checked: number;
+  found: number;
+  elapsed_ms: number;
+  cancelled: boolean;
+};
+
 /** A target scanned since the app started; opening it again needs no rescan. */
 export type CachedScan = { key: string; scanned_at: number; duration_ms: number; total: number };
 
@@ -100,6 +124,14 @@ const tauriApi = {
   top: (query: Query) => invoke<TopResult>("top_folders", { query }),
   detail: (id: number) => invoke<Detail>("folder_detail", { id }),
   growth: () => invoke<Growth | null>("get_growth"),
+  /** Download sources (off until the user turns them on in Settings). */
+  sourcesForFolder: (id: number) => invoke<SourceList>("sources_for_folder", { id }),
+  startSourceScan: () => invoke<void>("start_source_scan"),
+  cancelSourceScan: () => invoke<void>("cancel_source_scan"),
+  clearSources: () => invoke<void>("clear_sources"),
+  sources: (within?: number, limit?: number) => invoke<SourceList>("sources", { within, limit }),
+  sourceFiles: (domain: string, kind: SourceKind, within?: number, limit?: number) => invoke<SourceFile[]>("source_files", { domain, kind, within, limit }),
+  sourceAddress: (folder: number, name: string) => invoke<string | null>("source_address", { folder, name }),
 };
 
 // The browser demo (lib/mock.ts, lib/demo.ts) loads on demand, so it never ships in the desktop app's startup code.
@@ -127,6 +159,22 @@ export function onScan(handlers: {
     listen<Progress>("scan-progress", (e) => handlers.progress(e.payload)),
     listen<Summary>("scan-done", (e) => handlers.done(e.payload)),
     listen("scan-cancelled", () => handlers.cancelled()),
+  ];
+  return () => subs.forEach((p) => p.then((u) => u()));
+}
+
+/** Progress and the end of the whole-scan download-source pass. */
+export function onSourcePass(handlers: { progress: (p: SourceProgress) => void; done: (p: SourceProgress) => void }): () => void {
+  if (!inTauri) {
+    const offs = mock().then(({ mockListen }) => [
+      mockListen("source-progress", (p) => handlers.progress(p as SourceProgress)),
+      mockListen("source-done", (p) => handlers.done(p as SourceProgress)),
+    ]);
+    return () => void offs.then((list) => list.forEach((o) => o()));
+  }
+  const subs: Promise<UnlistenFn>[] = [
+    listen<SourceProgress>("source-progress", (e) => handlers.progress(e.payload)),
+    listen<SourceProgress>("source-done", (e) => handlers.done(e.payload)),
   ];
   return () => subs.forEach((p) => p.then((u) => u()));
 }

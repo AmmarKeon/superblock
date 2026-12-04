@@ -10,3 +10,4 @@ pub mod fsys;
 pub mod history;
 pub mod query;
 pub mod scan;
+pub mod sources;

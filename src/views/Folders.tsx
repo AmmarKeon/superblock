@@ -13,6 +13,7 @@ import { SegBar, type Seg } from "../charts/SegBar";
 import { CatLegend } from "../components/ToggleLegend";
 import { folderAttrs } from "../components/FolderMenu";
 import { Art } from "../components/Art";
+import { DownloadedFrom } from "../components/DownloadedFrom";
 
 export const FOLDERS_WIDGETS: WidgetDef[] = [
   { id: "detail", label: "Folder details panel", group: "Lists" },
@@ -467,6 +468,7 @@ export function Folders({
         <DetailPanel
           detail={detail}
           total={summary.total}
+          scanId={scanId}
           onSelect={(id) => (browse ? enter(id) : setSelected(id))}
           onRankInside={(d) => enter(d.folder.id)}
           canEnter={!browse || detail?.folder.id !== cwd}
@@ -479,12 +481,14 @@ export function Folders({
 function DetailPanel({
   detail,
   total,
+  scanId,
   onSelect,
   onRankInside,
   canEnter,
 }: {
   detail: Detail | null;
   total: number;
+  scanId: number;
   onSelect: (id: number) => void;
   onRankInside: (d: Detail) => void;
   canEnter: boolean;
@@ -602,6 +606,8 @@ function DetailPanel({
           </div>
         </div>
       )}
+
+      <DownloadedFrom folderId={f.id} scanId={scanId} />
 
       <div className="actions">
         {inTauri && <Button label={`Show in ${fileManager}`} variant="primary" size="sm" onClick={() => revealItemInDir(f.path)} />}
