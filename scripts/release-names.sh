@@ -18,6 +18,7 @@ name_for() {
     *.AppImage) echo "Superblock-Linux.AppImage" ;;
     *.deb) echo "Superblock-Linux-Debian-Ubuntu.deb" ;;
     *.rpm) echo "Superblock-Linux-Fedora-RedHat.rpm" ;;
+    superblock-cli-*) echo "$1" ;; # the command-line archives are already named by release.yml
     *) echo "" ;;
   esac
 }
@@ -42,6 +43,8 @@ BODY=$(cat <<EOF
 | **Linux**, any distro | [Superblock-Linux.AppImage]($DL/Superblock-Linux.AppImage) | Make it executable, then run it |
 | Linux: Ubuntu, Debian, Mint, Pop!_OS | [Superblock-Linux-Debian-Ubuntu.deb]($DL/Superblock-Linux-Debian-Ubuntu.deb) | Installs with your package manager |
 | Linux: Fedora, Red Hat, openSUSE | [Superblock-Linux-Fedora-RedHat.rpm]($DL/Superblock-Linux-Fedora-RedHat.rpm) | Installs with your package manager |
+
+**Command line** (no window, for scripts and AI agents): [Windows]($DL/superblock-cli-Windows-x64.zip), [Mac Apple Silicon]($DL/superblock-cli-macOS-Apple-Silicon.tar.gz), [Mac Intel]($DL/superblock-cli-macOS-Intel.tar.gz), [Linux]($DL/superblock-cli-Linux-x64.tar.gz). Unpack it and run \`superblock report C:\`. See the [command-line guide](https://github.com/$REPO/blob/main/docs/cli.md).
 
 Not sure which Mac you have? Apple menu › **About This Mac**: "Chip: Apple M…" means Apple Silicon, "Processor: Intel" means Intel.
 

@@ -67,11 +67,60 @@ jobs:
           prerelease: false
           args: ${{ matrix.args }}
 
+  # The command-line tool (no window, no Tauri): one small archive per system, attached to the same draft.
+  cli:
+    needs: build
+    if: github.event_name == 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            target: x86_64-pc-windows-msvc
+            asset: superblock-cli-Windows-x64.zip
+          - platform: macos-latest
+            target: aarch64-apple-darwin
+            asset: superblock-cli-macOS-Apple-Silicon.tar.gz
+          - platform: macos-latest
+            target: x86_64-apple-darwin
+            asset: superblock-cli-macOS-Intel.tar.gz
+          - platform: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            asset: superblock-cli-Linux-x64.tar.gz
+    runs-on: ${{ matrix.platform }}
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      # -p superblock-cli builds only the engine and the CLI, never Tauri or the WebView.
+      - run: cargo build --release -p superblock-cli --target ${{ matrix.target }}
+        working-directory: src-tauri
+      - name: Pack
+        shell: bash
+        run: |
+          mkdir pack
+          bin=src-tauri/target/${{ matrix.target }}/release/superblock
+          [ -f "$bin.exe" ] && bin="$bin.exe"
+          cp "$bin" LICENSE docs/cli.md pack/
+          cd pack
+          if [[ "${{ matrix.asset }}" == *.zip ]]; then 7z a "../${{ matrix.asset }}" . ; else tar czf "../${{ matrix.asset }}" . ; fi
+      - name: Attach to the draft release
+        shell: bash
+        run: |
+          ID=$(gh api "repos/${{ github.repository }}/releases" --paginate -q ".[] | select(.tag_name==\"${{ github.ref_name }}\") | .id" | head -1)
+          curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream"             --data-binary "@${{ matrix.asset }}"             "https://uploads.github.com/repos/${{ github.repository }}/releases/$ID/assets?name=${{ matrix.asset }}"
+
   # Give every installer a name that says which system it is for, write the notes,
   # and make the AppImage updatable with AppImageUpdate.
   name-files:
-    needs: build
-    if: always() && (needs.build.result == 'success' || github.event_name == 'workflow_dispatch')
+    needs: [build, cli]
+    if: always() && ((needs.build.result == 'success' && needs.cli.result == 'success') || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-22.04
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

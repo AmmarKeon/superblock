@@ -66,3 +66,7 @@ On Windows, the installer copies the app, adds Start menu and desktop shortcuts,
 | Its own data folder | History |
 
 It never deletes anything permanently and never changes files. The app itself never asks for admin rights; only the Windows installer does, and only if you install for all users.
+
+## The command line
+
+The [`superblock` command](cli.md) has the same rules: no network, no reading file contents, no changes to files. It writes only two things: a Growth snapshot in the same history folder as the app (`superblock scan`, skipped with `--no-history`), and a scan file at the path you give to `--save`.

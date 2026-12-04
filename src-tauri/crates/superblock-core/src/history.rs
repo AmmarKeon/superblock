@@ -124,16 +124,13 @@ fn read_index(dir: &Path) -> Vec<IndexEntry> {
         .unwrap_or_default()
 }
 
-/// Compares the scan with the previous snapshot of the same root, then saves it.
-pub fn record(base: &Path, scan: &Scan) -> Growth {
-    let dir = dir_for(base, &scan.root);
-    let _ = fs::create_dir_all(&dir);
-    let mut index = read_index(&dir);
-    let current = folder_sizes(scan);
+/// Growth between the scan and the newest snapshot taken before it (`history` left empty).
+fn diff(dir: &Path, index: &[IndexEntry], current: &[(String, u64)], scan: &Scan) -> Growth {
     let root = &scan.nodes[0];
-
     let prev: Option<Snapshot> = index
-        .last()
+        .iter()
+        .rev()
+        .find(|e| e.at < scan.scanned_at)
         .and_then(|e| fs::read(dir.join(format!("{}.json", e.at))).ok())
         .and_then(|b| serde_json::from_slice(&b).ok());
 
@@ -202,6 +199,28 @@ pub fn record(base: &Path, scan: &Scan) -> Growth {
         rows.truncate(300);
         growth.rows = rows;
     }
+    growth
+}
+
+/// Compares the scan with the previous snapshot of the same root, without saving anything.
+/// `history` lists the snapshots already on disk. Used by the command line, which only
+/// writes history from `superblock scan`.
+pub fn compare(base: &Path, scan: &Scan) -> Growth {
+    let dir = dir_for(base, &scan.root);
+    let index = read_index(&dir);
+    let mut growth = diff(&dir, &index, &folder_sizes(scan), scan);
+    growth.history = index;
+    growth
+}
+
+/// Compares the scan with the previous snapshot of the same root, then saves it.
+pub fn record(base: &Path, scan: &Scan) -> Growth {
+    let dir = dir_for(base, &scan.root);
+    let _ = fs::create_dir_all(&dir);
+    let mut index = read_index(&dir);
+    let current = folder_sizes(scan);
+    let root = &scan.nodes[0];
+    let mut growth = diff(&dir, &index, &current, scan);
 
     let snap = Snapshot { at: scan.scanned_at, root: scan.root.clone(), total: root.size, folders: current };
     if let Ok(bytes) = serde_json::to_vec(&snap) {
@@ -302,6 +321,25 @@ mod tests {
         assert_eq!(parent_of(r"C:\Users\big").as_deref(), Some(r"C:\Users"));
         assert_eq!(parent_of(r"C:\Users").as_deref(), Some(r"C:\"));
         assert_eq!(parent_of(r"C:\"), None);
+    }
+
+    #[test]
+    fn compare_reads_history_without_writing() {
+        let base = scratch("compare");
+        let root = if cfg!(windows) { r"C:\Data" } else { "/data" };
+        record(&base, &chain(root, 10 * MIB, 1_000));
+        let later = chain(root, 30 * MIB, 2_000);
+        let g = compare(&base, &later);
+        let again = compare(&base, &later);
+        // A scan already in history compares with the one before it, not with itself.
+        record(&base, &later);
+        let saved = compare(&base, &later);
+        let _ = fs::remove_dir_all(&base);
+        assert_eq!(g.prev_at, Some(1_000));
+        assert_eq!(g.grew, 20 * MIB);
+        assert_eq!(again.history.len(), 1, "compare saves nothing");
+        assert_eq!(saved.prev_at, Some(1_000));
+        assert_eq!(saved.grew, 20 * MIB);
     }
 
     #[test]

@@ -132,9 +132,21 @@ Anywhere a folder appears, in lists, charts, the details panel or the growth lis
 - **Cloud-only files** from OneDrive or Dropbox are counted separately, because they use no disk.
 - **Windows hard links**: system folders hard-link many files, and Windows reports each link, so a full-drive total can come out slightly above "used". The Overview shows that amount on its own.
 
+## For scripts and AI agents
+
+`superblock` is the same scanner without a window. It prints JSON when piped, so a script or an AI agent can ask "what is using my space?" with one call instead of running `du` and `find` over and over:
+
+```
+superblock report C:                      # one compact overview, about 1,000 tokens
+superblock scan C: --save c.sbscan        # scan once...
+superblock top --from c.sbscan --rank dormant   # ...then ask as often as you like
+```
+
+It is read-only, never touches the network, and shares Growth history with the app. See the [command-line guide](docs/cli.md), which includes a snippet to paste into your project's `AGENTS.md`.
+
 ## Documentation
 
-The [docs](docs/README.md) cover every tab, control and number in detail: [concepts](docs/concepts.md) such as hotspots and dormant folders, [scenarios](docs/scenarios.md) from "my drive is full" to edge cases, [privacy](docs/privacy.md), [platforms](docs/platforms.md), [troubleshooting](docs/troubleshooting.md) and [development](docs/development.md). Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
+The [docs](docs/README.md) cover every tab, control and number in detail: [concepts](docs/concepts.md) such as hotspots and dormant folders, [scenarios](docs/scenarios.md) from "my drive is full" to edge cases, [the command line](docs/cli.md), [privacy](docs/privacy.md), [platforms](docs/platforms.md), [troubleshooting](docs/troubleshooting.md) and [development](docs/development.md). Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Supported systems
 
