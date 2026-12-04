@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Renames a release's installers so each file says which system it is for,
-# and writes the "which file do I need" notes.
+# points the updater's latest.json at the new names, and writes the
+# "which file do I need" notes.
 #   bash scripts/release-names.sh <owner/repo> <tag>
 set -euo pipefail
 REPO="$1"
@@ -9,6 +10,8 @@ ID=$(gh api "repos/$REPO/releases/tags/$TAG" -q .id 2>/dev/null || gh api "repos
 
 name_for() {
   case "$1" in
+    # The updater's signatures follow their files.
+    *.sig) local base; base=$(name_for "${1%.sig}"); [ -z "$base" ] || echo "$base.sig" ;;
     *-setup.exe) echo "Superblock-Windows-Setup.exe" ;;
     *.msi) echo "Superblock-Windows.msi" ;;
     *aarch64.dmg) echo "Superblock-macOS-Apple-Silicon.dmg" ;;
@@ -29,6 +32,52 @@ gh api "repos/$REPO/releases/$ID/assets" -q '.[] | "\(.id) \(.name)"' | while re
   fi
 done
 
+# The built-in updater reads latest.json and downloads whatever URL it names for this
+# system, so every URL in it must follow the renames above, or installed copies can't
+# update. Each URL's file name is renamed the same way as the asset.
+assets() { gh api --paginate "repos/$REPO/releases/$ID/assets" -q '.[] | "\(.id) \(.name)"'; }
+LATEST_ID=$(assets | awk '$2 == "latest.json" { print $1 }' | head -1 || true)
+[ -n "$LATEST_ID" ] || { echo "No latest.json on $TAG: installed copies won't see this release"; exit 1; }
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+gh api -H "Accept: application/octet-stream" "repos/$REPO/releases/assets/$LATEST_ID" > "$WORK/latest.json"
+cp "$WORK/latest.json" "$WORK/before.json"
+jq -r '.platforms[].url' "$WORK/before.json" | sort -u | while read -r url; do
+  new=$(name_for "${url##*/}")
+  if [ -n "$new" ]; then
+    jq --arg old "$url" --arg new "${url%/*}/$new" '(.platforms[] | select(.url == $old) | .url) |= $new' "$WORK/latest.json" > "$WORK/next.json"
+    mv "$WORK/next.json" "$WORK/latest.json"
+  fi
+done
+if ! cmp -s "$WORK/before.json" "$WORK/latest.json"; then
+  # Same safe replace as appimage-update.sh: upload under a temporary name, then swap,
+  # so the release never lacks a latest.json.
+  up=$(curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/json" \
+    --data-binary "@$WORK/latest.json" \
+    "https://uploads.github.com/repos/$REPO/releases/$ID/assets?name=latest.json.uploading" | jq -r .id)
+  { [ -n "$up" ] && [ "$up" != "null" ]; } || { echo "Upload of latest.json failed"; exit 1; }
+  gh api -X DELETE "repos/$REPO/releases/assets/$LATEST_ID"
+  gh api -X PATCH "repos/$REPO/releases/assets/$up" -f name="latest.json" > /dev/null
+  echo "latest.json now names the renamed files"
+fi
+
+# Check every URL in latest.json. A draft's download links only work once it is
+# published, so for a draft check that each named file is on the release instead.
+DRAFT=$(gh api "repos/$REPO/releases/$ID" -q .draft)
+NAMES=$(assets | awk '{ print $2 }')
+BAD=0
+while read -r platform url sig; do
+  if [ "$sig" = "-" ]; then echo "MISSING SIGNATURE $platform"; BAD=1; fi
+  if [ "$DRAFT" = "true" ]; then
+    grep -qxF "${url##*/}" <<< "$NAMES" || { echo "MISSING $platform $url"; BAD=1; }
+  else
+    code=$(curl -sIL -o /dev/null -w '%{http_code}' "$url")
+    [ "$code" = "200" ] || { echo "HTTP $code $platform $url"; BAD=1; }
+  fi
+done < <(jq -r '.platforms | to_entries[] | "\(.key) \(.value.url) \(if (.value.signature // "") == "" then "-" else "ok" end)"' "$WORK/latest.json")
+[ "$BAD" = 0 ] || { echo "latest.json names files that aren't on the release: the updater would fail"; exit 1; }
+echo "Every URL in latest.json is good$([ "$DRAFT" = "true" ] && echo " (draft: the links go live when the release is published)" || true)"
+
 DL="https://github.com/$REPO/releases/download/$TAG"
 BODY=$(cat <<EOF
 ## Which file do I need?
@@ -48,7 +97,7 @@ Not sure which Mac you have? Apple menu â€º **About This Mac**: "Chip: Apple Mâ€
 **Windows** may say *"Windows protected your PC"* because the installer isn't code-signed yet: click **More info**, then **Run anyway**.
 **macOS** may say the app can't be opened because it's from an unidentified developer: right-click Superblock in Applications and choose **Open** once.
 
-The \`.app.tar.gz\` files are the same Mac app in a different package. You don't need them.
+The \`.app.tar.gz\` files, the \`.sig\` files and \`latest.json\` are what Superblock's built-in updater downloads. You don't need them.
 The \`.AppImage.zsync\` file lets [AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate) or Gear Lever update the AppImage in place. You don't need to download it.
 EOF
 )

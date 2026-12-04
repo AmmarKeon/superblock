@@ -74,6 +74,8 @@ Every scan is saved on your computer. Scan the same place again and you see the 
 
 Every file on the [release page](../../releases/latest) is named after its system: `Superblock-Windows-Setup.exe`, `Superblock-macOS-Apple-Silicon.dmg`, `Superblock-Linux.AppImage` and so on.
 
+Superblock updates itself: it checks GitHub for a new version at startup and installs it when you say so.
+
 **Windows**: download `Superblock-Windows-Setup.exe` and run it. It's a normal installer:
 
 - Choose **just for you** (no admin, installs to your user folder) or **for all users** (installs to `Program Files`).

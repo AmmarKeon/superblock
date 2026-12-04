@@ -3,6 +3,7 @@
 // public/fixture.json from your own scan instead:
 //   cargo run --release -p superblock-core --example bench -- C:\ --dump ../public/fixture.json
 import type { CachedScan, Detail, Drive, Growth, Progress, Query, Summary, TopResult } from "./api";
+import type { FoundUpdate } from "./updater";
 import { targetKey } from "./ui";
 import { DEMO_DRIVES, demoDetail, demoGrowth, demoSummary, demoTop } from "./demo";
 
@@ -111,3 +112,32 @@ export const mockApi = {
     return demoGrowth();
   },
 };
+
+// The updater. By default the demo is up to date. Add ?update=1 to the URL to see the
+// "ready to install" banner, ?update=deb for the Linux .deb/.rpm Download banner,
+// ?update=fail for a failed download, or ?update=offline for "Couldn't reach GitHub".
+const updateMode = typeof location !== "undefined" ? new URLSearchParams(location.search).get("update") : null;
+
+export async function mockFindUpdate(): Promise<FoundUpdate | null> {
+  await new Promise((r) => setTimeout(r, 600));
+  if (updateMode === "offline") throw new Error("error sending request: no network connection");
+  if (!updateMode) return null;
+  return {
+    version: "1.2.0",
+    notes:
+      "Faster scans of network drives.\n\n- Duplicates: a new tab that finds files with the same size and name\n- Light theme\n- Fixes the Growth tab after a drive is renamed",
+    downloadAndInstall: async (onProgress) => {
+      const total = 9.4 * 1024 * 1024;
+      for (let i = 1; i <= 20; i++) {
+        await new Promise((r) => setTimeout(r, 120));
+        if (updateMode === "fail" && i === 12) throw new Error("the signature doesn't match the download");
+        onProgress((total * i) / 20, total);
+      }
+    },
+  };
+}
+
+export const mockCanSelfUpdate = () => updateMode !== "deb";
+
+/** The browser can't install anything: reload, like the app restarting. */
+export const mockRelaunch = () => setTimeout(() => location.reload(), 800);
