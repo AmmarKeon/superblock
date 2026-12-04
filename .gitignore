@@ -39,3 +39,6 @@ public/fixture.json
 # Personal agent skills and notes, not part of the app
 .claude/
 ui_and_animation_design_tips.txt
+
+# Local AI agent definitions and skills: personal tooling, not part of Superblock.
+.agents/
