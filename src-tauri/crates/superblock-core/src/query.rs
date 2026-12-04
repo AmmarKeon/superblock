@@ -1,6 +1,7 @@
 //! Read-only views over a finished scan, shaped for the UI.
 
 use crate::fsys;
+use crate::opened::UsedSource;
 use crate::scan::{category, now_unix, Node, Scan, AGES, CATS};
 
 const YEAR: i64 = 365 * 86_400;
@@ -8,6 +9,38 @@ const YEAR: i64 = 365 * 86_400;
 /// A folder is dormant when nothing anywhere inside it was written for a year.
 pub fn is_dormant(n: &Node, now: i64) -> bool {
     n.newest > 0 && now - n.newest > YEAR
+}
+
+/// A folder is unopened when nothing anywhere inside it was opened (or written) for a year.
+fn is_unopened(n: &Node, now: i64) -> bool {
+    n.newest_used > 0 && now - n.newest_used > YEAR
+}
+
+/// Unopened, and not inside another unopened folder (the synthetic All drives root doesn't count).
+fn outermost_unopened(scan: &Scan, i: usize, now: i64) -> bool {
+    let n = &scan.nodes[i];
+    let p = n.parent;
+    is_unopened(n, now) && (p == u32::MAX || (p == 0 && scan.is_multi()) || !is_unopened(&scan.nodes[p as usize], now))
+}
+
+/// Splits the drives by whether their last-opened times are usable: node ranges to leave out
+/// of every last-opened figure, and the drive nodes to count.
+fn opened_split(scan: &Scan) -> (Vec<std::ops::Range<usize>>, Vec<usize>) {
+    let usable = |root: &str| {
+        let key = fsys::norm_key(root);
+        scan.used_sources.iter().find(|s| fsys::norm_key(&s.root) == key).is_none_or(|s| s.usable())
+    };
+    let (mut blind, mut ok) = (Vec::new(), Vec::new());
+    let drives: Vec<usize> = if scan.is_multi() { scan.nodes[0].children.iter().map(|&c| c as usize).collect() } else { vec![0] };
+    for d in drives {
+        let root = if scan.is_multi() { &scan.nodes[d].name } else { &scan.roots[0] };
+        if usable(root) {
+            ok.push(d);
+        } else {
+            blind.push(d..d + scan.nodes[d].span as usize);
+        }
+    }
+    (blind, ok)
 }
 
 /// Disk totals when the scan covers whole drives (or all of them).
@@ -75,6 +108,17 @@ pub struct Summary {
     pub pareto_marks: [f32; 4],
     pub empty_folders: u64,
     pub hotspots: u64,
+    /// Bytes by last-opened bucket, from drives whose last-opened times are usable.
+    pub used_ages: [u64; AGES],
+    pub used_age_cat: [[u64; CATS]; AGES],
+    /// Bytes on those drives: the whole that `used_ages` adds up to.
+    pub used_total: u64,
+    /// Share of files on those drives with a recorded last-opened time (0..1).
+    pub used_coverage: f32,
+    pub used_sources: Vec<UsedSource>,
+    /// Bytes in folders where nothing was opened for a year (outermost such folders only).
+    pub unopened_bytes: u64,
+    pub unopened_folders: u64,
 }
 
 pub fn summary(scan: &Scan) -> Summary {
@@ -144,6 +188,28 @@ pub fn summary(scan: &Scan) -> Summary {
         }
     }
 
+    let (blind, ok) = opened_split(scan);
+    let (mut used_ages, mut used_total) = ([0u64; AGES], 0u64);
+    for &d in &ok {
+        used_total += scan.nodes[d].size;
+        for a in 0..AGES {
+            used_ages[a] += scan.nodes[d].used_age[a];
+        }
+    }
+    let (mut unopened_bytes, mut unopened_folders) = (0u64, 0u64);
+    for (i, n) in scan.nodes.iter().enumerate() {
+        if n.removed || (i == 0 && scan.is_multi()) || blind.iter().any(|r| r.contains(&i)) || !is_unopened(n, now) {
+            continue;
+        }
+        unopened_folders += 1;
+        if outermost_unopened(scan, i, now) {
+            unopened_bytes += n.size;
+        }
+    }
+    let usable = scan.used_sources.iter().filter(|s| s.usable());
+    let (files, known) = usable.fold((0u64, 0u64), |a, s| (a.0 + s.files, a.1 + s.known));
+    let used_coverage = if files == 0 { 1.0 } else { known as f32 / files as f32 };
+
     let threshold = root.size / 10_000;
     let hotspots = scan.nodes.iter().skip(1).filter(|n| !n.removed && is_hotspot(scan, n, threshold)).count() as u64;
 
@@ -176,6 +242,13 @@ pub fn summary(scan: &Scan) -> Summary {
         pareto_marks: marks,
         empty_folders,
         hotspots,
+        used_ages,
+        used_age_cat: scan.used_age_cat,
+        used_total,
+        used_coverage,
+        used_sources: scan.used_sources.clone(),
+        unopened_bytes,
+        unopened_folders,
     }
 }
 
@@ -209,6 +282,8 @@ pub struct FolderRow {
     pub denied: bool,
     pub age: [u64; AGES],
     pub cat: [u64; CATS],
+    pub used_age: [u64; AGES],
+    pub newest_used: i64,
     pub children: usize,
     /// The value the list was ranked by.
     pub key: u64,
@@ -230,6 +305,8 @@ fn row(scan: &Scan, id: u32, key: u64) -> FolderRow {
         denied: n.denied,
         age: n.age,
         cat: n.cat,
+        used_age: n.used_age,
+        newest_used: n.newest_used,
         children: n.children.len(),
         key,
     }
@@ -239,7 +316,7 @@ fn row(scan: &Scan, id: u32, key: u64) -> FolderRow {
 pub struct Query {
     /// "total" | "hotspot" | "own"
     pub mode: String,
-    /// "size" | "cold" | "dormant" | "cat" | "files"
+    /// "size" | "cold" | "dormant" | "cat" | "files" | "notopened" | "unopened"
     pub sort: String,
     pub cat: Option<usize>,
     pub min_depth: Option<u16>,
@@ -278,6 +355,8 @@ pub fn top_folders(scan: &Scan, q: &Query) -> TopResult {
     let drive_level = scan.is_multi() && q.within.is_none();
     let base_depth = if drive_level { 1 } else { scan.nodes[start].depth };
     let now = now_unix();
+    // Last-opened rankings leave out drives whose last-opened times can't be trusted.
+    let blind = if matches!(q.sort.as_str(), "notopened" | "unopened") { opened_split(scan).0 } else { Vec::new() };
 
     let mut hits: Vec<(u64, u32)> = Vec::new();
     for i in start..end.min(scan.nodes.len()) {
@@ -312,6 +391,10 @@ pub fn top_folders(scan: &Scan, q: &Query) -> TopResult {
             }
             "cat" => n.cat[q.cat.unwrap_or(0).min(CATS - 1)],
             "files" => n.files,
+            _ if blind.iter().any(|r| r.contains(&i)) => 0,
+            "notopened" => n.used_age[4] + n.used_age[5],
+            "unopened" if i == 0 && scan.is_multi() => 0,
+            "unopened" => if outermost_unopened(scan, i, now) { n.size } else { 0 },
             _ => size,
         };
         if key == 0 {

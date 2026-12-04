@@ -68,6 +68,8 @@ fn list_dir(dir: &str, dev: u64, stores: &Stores) -> Result<Vec<RawEntry>, u32> 
             kind,
             size: md.len(),
             mtime: md.mtime(),
+            atime: md.atime(),
+            btime: 0,
             hardlink: (ft.is_file() && md.nlink() > 1).then(|| (md.dev(), md.ino())),
         });
     }
