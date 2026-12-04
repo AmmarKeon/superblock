@@ -1,6 +1,8 @@
 import { Dialog } from "@astryxdesign/core/Dialog";
 import { XIcon } from "../lib/icons";
 import { modKey } from "../lib/ui";
+import { Keyboard } from "@lucasmarkes/hairline/react";
+import { Art } from "./Art";
 
 type Row = { keys: string[][]; what: string };
 
@@ -43,6 +45,7 @@ export function KeyboardSheet({ onClose }: { onClose: () => void }) {
             <XIcon />
           </button>
         </div>
+        <Art figure={Keyboard} width={150} play={false} label="A keyboard" plate="var(--raised)" />
         {GROUPS.map((g) => (
           <section className="settings-section" key={g.title}>
             <h3 className="sub-h">{g.title}</h3>

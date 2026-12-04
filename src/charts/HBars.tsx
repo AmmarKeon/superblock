@@ -1,5 +1,6 @@
-import type { KeyboardEvent, ReactNode } from "react";
+import { useRef, type KeyboardEvent, type ReactNode } from "react";
 import { useTip, type TipContent } from "./tip";
+import { sig, useReveal } from "../lib/motion";
 
 export type HBar = {
   key: string;
@@ -27,8 +28,12 @@ export const pickKey = (run: () => void) => (e: KeyboardEvent) => {
 export function HBars({ items, max }: { items: HBar[]; max?: number }) {
   const { show, hide, node } = useTip();
   const top = max ?? Math.max(1, ...items.map((i) => i.value));
+  const box = useRef<HTMLDivElement>(null);
+  useReveal(box, `hbars:${sig(items.map((i) => i.key).join("|"), items.map((i) => i.value))}`, items.length > 0, (tl, q) => {
+    tl.from(q(".bar"), { scaleX: 0, transformOrigin: "0% 50%", duration: 0.55, stagger: 0.03, clearProps: "transform" });
+  });
   return (
-    <div className="hbars" onPointerLeave={hide}>
+    <div className="hbars" ref={box} onPointerLeave={hide}>
       {items.map((it) => (
         <div
           className={`hbar${it.pick ? " pickable" : ""}`}

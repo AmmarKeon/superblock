@@ -5,6 +5,8 @@ import { api, onSourcePass, type SourceFile, type SourceList, type SourceProgres
 import { ago, bytes, int, plural } from "../lib/format";
 import { sourceLabel, useSourcesOn } from "../lib/sources";
 import { XIcon } from "../lib/icons";
+import { Dish } from "@lucasmarkes/hairline/react";
+import { Art } from "./Art";
 
 const bar = (v: number, max: number) => `${Math.max(1, (v / (max || 1)) * 100)}%`;
 
@@ -149,7 +151,10 @@ function SitesDialog({ within, first, onClose }: { within?: number; first?: Sour
             {!list ? (
               <div className="skel" style={{ height: 120 }} />
             ) : list.rows.length === 0 ? (
-              <p className="panel-sub">Nothing found yet. {within == null ? "Run the search above, or open a folder to read just its files." : ""}</p>
+              <div className="state-box">
+                <Art figure={Dish} width={110} label="A satellite dish" plate="var(--raised)" />
+                <span className="muted">Nothing found yet. {within == null ? "Run the search above, or open a folder to read just its files." : ""}</span>
+              </div>
             ) : (
               <div className="kids" style={{ maxHeight: 360 }}>
                 {list.rows.map((s) => (

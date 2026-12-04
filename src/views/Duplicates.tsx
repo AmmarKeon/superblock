@@ -4,7 +4,7 @@ import { Dialog } from "@astryxdesign/core/Dialog";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { Loupe, Settle } from "@lucasmarkes/hairline/react";
+import { Basket, Loupe, Query, Settle } from "@lucasmarkes/hairline/react";
 import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
 import {
   api,
@@ -406,7 +406,7 @@ function Results({
             {summaryTotal > 0 && <> ({pct(t.reclaimable, summaryTotal)} of what was scanned)</>}.
           </p>
           <div className="figures">
-            <Fig label="Space you could free" value={bytes(t.reclaimable)} sub="by keeping one copy of each" />
+            <Fig label="Space you could free" value={bytes(t.reclaimable)} count={t.reclaimable} sub="by keeping one copy of each" />
             <Fig label="Duplicate files" value={int(t.files)} sub={plural(t.sets, "set")} />
             <Fig label="Duplicate folders" value={int(t.folders)} sub={t.folders ? `${bytes(t.folder_reclaimable)} to free` : "none found"} />
             <Fig label="Share space already" value={int(t.linked)} sub="linked, use no extra space" title="Hard links and clones: several names for one copy on the drive. They are not counted as duplicates." />
@@ -618,7 +618,12 @@ function Results({
             />
           </div>
 
-          {sets && rows.length === 0 && <p className="muted" style={{ marginTop: 12 }}>Nothing matches these filters.</p>}
+          {sets && rows.length === 0 && (
+            <div className="state-box">
+              <Art figure={Query} width={100} label="A question mark" plate="var(--surface)" />
+              <span className="muted">Nothing matches these filters.</span>
+            </div>
+          )}
           <ul className="dupe-sets">
             {rows.map((s) => {
               const isOpen = open.has(s.id);
@@ -934,7 +939,12 @@ function KeepDialog({ sets, overview, onClose, onDone }: { sets: number[]; overv
               </div>
             );
           })}
-          {plan && plan.rows.length === 0 && <p className="muted">Nothing to move with this choice.</p>}
+          {plan && plan.rows.length === 0 && (
+            <div className="state-box">
+              <Art figure={Basket} width={90} label="An empty basket" plate="var(--raised)" />
+              <span className="muted">Nothing to move with this choice.</span>
+            </div>
+          )}
         </div>
 
         <p className="panel-sub">

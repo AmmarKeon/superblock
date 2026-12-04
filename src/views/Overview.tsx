@@ -10,6 +10,7 @@ import { Pareto, Timeline } from "../charts/svg";
 import { CatLegend } from "../components/ToggleLegend";
 import { folderAttrs } from "../components/FolderMenu";
 import { PanelHead, PanelNote } from "../components/Help";
+import { byteFrames, Count } from "../lib/motion";
 import type { FolderIntent } from "./Folders";
 
 export const OVERVIEW_WIDGETS: WidgetDef[] = [
@@ -35,14 +36,19 @@ export const OVERVIEW_WIDGETS: WidgetDef[] = [
 /** Which age range a month of the Last modified chart falls in: 0 is the current month. */
 const ageOfMonth = (monthsAgo: number) => (monthsAgo < 1 ? 1 : monthsAgo < 6 ? 2 : monthsAgo < 12 ? 3 : monthsAgo < 36 ? 4 : 5);
 
-export function Fig({ label, value, sub, title }: { label: string; value: string; sub?: string; title?: string }) {
+/**
+ * A big number. With `count`, the number counts up to `value` the first time it
+ * is shown: `count` is the raw number that `value` was formatted from.
+ */
+export function Fig({ label, value, sub, title, count }: { label: string; value: string; sub?: string; title?: string; count?: number }) {
   const m = /^(\S+) (B|KB|MB|GB|TB|PB|EB|ZB)$/.exec(value);
   const [v, u] = m ? [m[1], m[2]] : [value, ""];
+  const frame = u ? byteFrames(u) : v === int(count ?? NaN) ? int : compact;
   return (
     <div className="figure" title={title}>
       <div className="label">{label}</div>
       <div className="value">
-        {v}
+        {count != null && Number.isFinite(count) ? <Count n={count} final={v} frame={frame} id={`fig:${label}`} /> : v}
         {u && <span className="unit">{u}</span>}
       </div>
       {sub && <div className="sub num">{sub}</div>}
@@ -83,14 +89,14 @@ export function Overview({ summary: s, onGo, onFolders }: { summary: Summary; on
   }
 
   const figs: [string, React.ReactNode][] = [
-    ["n-scanned", <Fig label="Scanned" value={bytes(s.total)} sub={s.disk_total ? `${pct(s.total, s.disk_total)} of capacity` : undefined} />],
-    ["n-files", <Fig label="Files" value={compact(s.files)} sub={s.files ? `${bytes(s.total / s.files)} average` : "no files"} />],
-    ["n-folders", <Fig label="Folders" value={compact(s.dirs)} sub={s.dirs ? `${compact(s.files / s.dirs)} files each` : undefined} />],
+    ["n-scanned", <Fig label="Scanned" value={bytes(s.total)} count={s.total} sub={s.disk_total ? `${pct(s.total, s.disk_total)} of capacity` : undefined} />],
+    ["n-files", <Fig label="Files" value={compact(s.files)} count={s.files} sub={s.files ? `${bytes(s.total / s.files)} average` : "no files"} />],
+    ["n-folders", <Fig label="Folders" value={compact(s.dirs)} count={s.dirs} sub={s.dirs ? `${compact(s.files / s.dirs)} files each` : undefined} />],
     [
       "n-old",
       <Fig
         label="Old files"
-        value={bytes(old)}
+        value={bytes(old)} count={old}
         sub={`${pct(old, s.total)}, not changed in a year`}
         title="Files last changed over a year ago. Their folders may still hold newer files."
       />,
@@ -99,18 +105,18 @@ export function Overview({ summary: s, onGo, onFolders }: { summary: Summary; on
       "n-dormant",
       <Fig
         label="Not changed in a year"
-        value={bytes(s.dormant_bytes)}
+        value={bytes(s.dormant_bytes)} count={s.dormant_bytes}
         sub={`${plural(s.dormant_folders, "folder")}, nothing inside changed`}
         title="Folders where no file anywhere inside was changed in the last year."
       />,
     ],
-    ["n-hotspots", <Fig label="Hotspots" value={int(s.hotspots)} sub="where the space really sits" title="Folders where no single subfolder holds half the size: the places where bytes actually live." />],
+    ["n-hotspots", <Fig label="Hotspots" value={int(s.hotspots)} count={s.hotspots} sub="where the space really sits" title="Folders where no single subfolder holds half the size: the places where bytes actually live." />],
     ["n-exts", <Fig label="File extensions" value={plural(s.ext_count, "extension")} />],
-    ["n-empty", <Fig label="Empty folders" value={compact(s.empty_folders)} />],
-    ["n-cloud", <Fig label="Cloud-only files" value={bytes(s.cloud_bytes)} sub={plural(s.cloud_files, "placeholder")} />],
-    ...(hidden > 0 ? ([["n-hidden", <Fig label="Not visible to the scan" value={bytes(hidden)} sub={plural(s.denied, "folder") + " not readable"} />]] as [string, React.ReactNode][]) : []),
+    ["n-empty", <Fig label="Empty folders" value={compact(s.empty_folders)} count={s.empty_folders} />],
+    ["n-cloud", <Fig label="Cloud-only files" value={bytes(s.cloud_bytes)} count={s.cloud_bytes} sub={plural(s.cloud_files, "placeholder")} />],
+    ...(hidden > 0 ? ([["n-hidden", <Fig label="Not visible to the scan" value={bytes(hidden)} count={hidden} sub={plural(s.denied, "folder") + " not readable"} />]] as [string, React.ReactNode][]) : []),
     ...(double > 0
-      ? ([["n-double", <Fig label="Counted more than once" value={bytes(double)} sub="hard-linked files" title="Hard-linked files (common in Windows system folders) show up once per link, so they add up to more than the drive holds." />]] as [string, React.ReactNode][])
+      ? ([["n-double", <Fig label="Counted more than once" value={bytes(double)} count={double} sub="hard-linked files" title="Hard-linked files (common in Windows system folders) show up once per link, so they add up to more than the drive holds." />]] as [string, React.ReactNode][])
       : []),
     ...(s.excluded.length ? ([["n-skipped", <Fig label="Skipped folders" value={plural(s.excluded.length, "folder")} />]] as [string, React.ReactNode][]) : []),
   ];
@@ -139,7 +145,7 @@ export function Overview({ summary: s, onGo, onFolders }: { summary: Summary; on
               </span>
             </div>
           </PanelHead>
-          <SegBar segs={segs} height={28} />
+          <SegBar segs={segs} height={28} reveal="composition" />
           <CatLegend
             present={(i) => s.cats[i] > 0}
             extra={

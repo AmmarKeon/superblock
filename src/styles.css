@@ -721,6 +721,31 @@ svg .grid-line {
   stroke-width: 1;
 }
 
+/* Hover dimming and the hovered dot's growth ease instead of snapping. */
+.chart .tl-bar,
+.chart .dot {
+  transition:
+    opacity 150ms var(--ease-out),
+    r 150ms var(--ease-out);
+}
+
+/* A bar list that changes while on screen (a type switched off, a new filter) moves to its new length. */
+.hbar .bar {
+  transition: width 300ms var(--ease-out);
+}
+
+.count {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chart .tl-bar,
+  .chart .dot,
+  .hbar .bar {
+    transition: none;
+  }
+}
+
 /* ───────── Horizontal bar list ───────── */
 
 .hbars {
