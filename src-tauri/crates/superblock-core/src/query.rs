@@ -7,7 +7,7 @@ use crate::scan::{category, now_unix, Node, Scan, AGES, CATS};
 const YEAR: i64 = 365 * 86_400;
 
 /// A folder is dormant when nothing anywhere inside it was written for a year.
-fn is_dormant(n: &Node, now: i64) -> bool {
+pub fn is_dormant(n: &Node, now: i64) -> bool {
     n.newest > 0 && now - n.newest > YEAR
 }
 
@@ -259,7 +259,7 @@ fn pareto_x(i: usize) -> f64 {
 
 /// A hotspot is a folder where the bytes actually live: big enough to matter,
 /// and no single child folder accounts for half of it.
-fn is_hotspot(scan: &Scan, n: &Node, threshold: u64) -> bool {
+pub fn is_hotspot(scan: &Scan, n: &Node, threshold: u64) -> bool {
     if n.size < threshold.max(1) {
         return false;
     }
@@ -324,6 +324,9 @@ pub struct Query {
     pub search: Option<String>,
     pub within: Option<u32>,
     pub limit: Option<usize>,
+    /// Only folders whose size (own size in "own" mode) is at least this many bytes.
+    #[serde(default)]
+    pub min_size: Option<u64>,
 }
 
 #[derive(Serialize)]
@@ -376,6 +379,9 @@ pub fn top_folders(scan: &Scan, q: &Query) -> TopResult {
             _ => {}
         }
         let size = if q.mode == "own" { n.own_size } else { n.size };
+        if q.min_size.is_some_and(|m| size < m) {
+            continue;
+        }
         let key = match q.sort.as_str() {
             "cold" => n.age[4] + n.age[5],
             "dormant" => {

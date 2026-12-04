@@ -15,6 +15,11 @@ src-tauri/                 the Cargo workspace root and the desktop app
     src/history.rs     snapshots on disk and growth between scans
     src/dupes.rs       duplicate finding: size groups, 64 KB check, BLAKE3, duplicate folders, keep-one plans. The only code that reads file contents
     examples/bench.rs  headless scan for timing, and fixture dumps
+  crates/superblock-cli/   the `superblock` command (depends on superblock-core only; see docs/cli.md)
+    src/lib.rs         arguments (clap), every command, exit codes, --from / --save wiring
+    src/out.rs         every JSON output as a struct (also the JSON Schema), plain-text tables
+    src/saved.rs       the saved-scan file: header + zstd(postcard(Scan))
+    src/main.rs        Ctrl+C handling and the process entry point
   src/lib.rs          Tauri commands, the session cache, progress events, move to trash
   tauri.conf.json     window, bundle, installer and security settings
   capabilities/       what the front end may call (opener, dialog)
@@ -56,6 +61,17 @@ docs/              these pages, and docs/media for README images
 | `trash_folder` | `id` | `Summary` |
 
 `mode` is `total`, `hotspot` or `own`; `sort` is `size`, `cold`, `dormant`, `cat` or `files`. With `within`, only that folder's subtree is ranked and depth counts from it.
+
+## The command line
+
+`superblock-cli` is a second front end over `superblock-core`: no Tauri, no WebView (about 2 MB stripped). Build and try it from `src-tauri`:
+
+```
+cargo run -p superblock-cli -- report C:
+cargo test -p superblock-cli
+```
+
+`-p superblock-cli` builds only the engine and the CLI. Its program is called `superblock`, like the desktop app's, so release builds of both share a name: use a separate `CARGO_TARGET_DIR` (the release workflow does) if you build both and care about which file you run. Output shapes live in `src/out.rs`; the doc comment on each field is the documentation and the source of `superblock schema`. The tests scan a small temporary folder, check every command's JSON against the schema, that a saved scan answers like the target, and the exit codes. Growth history goes through `history::record` (`scan` only) and `history::compare` (read-only). See [the command line](cli.md).
 
 ## Front-end conventions
 

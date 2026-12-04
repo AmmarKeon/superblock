@@ -1,0 +1,29 @@
+[package]
+name = "superblock-cli"
+version = "1.0.0"
+description = "Superblock on the command line: every folder ranked by size, as JSON for scripts and AI agents"
+authors = ["AmmarKeon"]
+license = "MIT"
+edition = "2024"
+repository = "https://github.com/AmmarKeon/superblock"
+
+[lib]
+name = "superblock_cli"
+path = "src/lib.rs"
+
+# Same name as the desktop app's binary. Build it with `-p superblock-cli` (the release
+# workflow uses its own target folder) so the two never overwrite each other.
+[[bin]]
+name = "superblock"
+path = "src/main.rs"
+
+[dependencies]
+superblock-core = { path = "../superblock-core" }
+clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "suggestions"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+schemars = "1"
+postcard = { version = "1", default-features = false, features = ["use-std"] }
+zstd = { version = "0.13", default-features = false }
+trash = "5"
+ctrlc = "3"

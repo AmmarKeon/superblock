@@ -6,6 +6,7 @@ use crate::fsys::{self, EntryKind, SEP};
 use crate::opened::{self, Tally, UsedSource};
 use parking_lot::Mutex;
 use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -58,7 +59,7 @@ pub fn now_unix() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
-#[derive(Default, Clone)]
+#[derive(Default, Clone, Serialize, Deserialize)]
 pub struct Node {
     pub name: String,
     pub parent: u32,
@@ -85,7 +86,7 @@ pub struct Node {
     pub removed: bool,
 }
 
-#[derive(Default, Clone)]
+#[derive(Default, Clone, Serialize, Deserialize)]
 pub struct ExtStat {
     pub bytes: u64,
     pub count: u64,
@@ -113,6 +114,8 @@ impl Progress {
     }
 }
 
+/// Serialisable so the command line can save a scan to a file and query it later.
+#[derive(Serialize, Deserialize)]
 pub struct Scan {
     /// The scanned locations; more than one means node 0 is a synthetic "All drives" root.
     pub roots: Vec<String>,
@@ -155,7 +158,7 @@ impl Default for Options {
 }
 
 /// One file in the scan's file index.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct FileEntry {
     /// The folder it sits in.
     pub node: u32,

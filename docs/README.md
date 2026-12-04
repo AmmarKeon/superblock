@@ -14,6 +14,7 @@ New here? Read [Getting started](getting-started.md), then [Concepts](concepts.m
 | [Scanning](scanning.md) | Choosing what to scan, skipping folders, what the scanner reads and skips, cancelling, rescanning |
 | [Right-click menu and Recycle Bin](actions.md) | Every action on a folder, and exactly what moving to the Recycle Bin or Trash does |
 | [Keyboard](keyboard.md) | Every shortcut, and where each one works |
+| [The command line](cli.md) | `superblock`: every command, JSON output, saved scans, exit codes, and a guide for AI agents |
 
 ## The tabs
 
