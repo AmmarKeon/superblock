@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { CommandPalette } from "@astryxdesign/core/CommandPalette";
 import { api, type Drive } from "./lib/api";
 import { bytes } from "./lib/format";
+import { targetKey } from "./lib/ui";
 
 type Item = { id: string; label: string; auxiliaryData: { group: string; hint?: string; path?: string } };
 
@@ -32,7 +33,7 @@ export function Palette({
     }
     // Same rule as the sidebar: a target scanned this session opens instantly,
     // anything else asks before scanning.
-    const verb = (key: string) => (scanned.has(key) ? "Open" : "Scan");
+    const verb = (key: string) => (scanned.has(targetKey(key)) ? "Open" : "Scan");
     if (drives.length > 1) out.push({ id: "all", label: `${verb("all-drives")} all drives`, auxiliaryData: { group: "Scan" } });
     drives.forEach((d) =>
       out.push({ id: `scan:${d.root}`, label: `${verb(d.root)} ${d.root.slice(0, 2)}${d.label ? ` ${d.label}` : ""}`, auxiliaryData: { group: "Scan" } }),

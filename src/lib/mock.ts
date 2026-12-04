@@ -3,6 +3,7 @@
 // public/fixture.json from your own scan instead:
 //   cargo run --release --example bench -- C:\ --dump ../public/fixture.json
 import type { CachedScan, Detail, Drive, Growth, Progress, Query, Summary, TopResult } from "./api";
+import { targetKey } from "./ui";
 import { DEMO_DRIVES, demoDetail, demoGrowth, demoSummary, demoTop } from "./demo";
 
 type Fixture = { summary: Summary; top: TopResult; cold: TopResult; details: Detail[] };
@@ -40,7 +41,8 @@ export const mockApi = {
     const total = s.disk_total ?? s.total * 1.3;
     return [{ root: s.root, label: "", fs: "NTFS", kind: "fixed", total, free: s.disk_free ?? total * 0.2 }];
   },
-  scan: async (key: string, _roots: string[], _exclude: string[]) => {
+  scan: async (rawKey: string, _roots: string[], _exclude: string[]) => {
+    const key = targetKey(rawKey);
     if (busy) throw new Error("A scan is already running");
     busy = true;
     const s = await summary();
@@ -73,7 +75,8 @@ export const mockApi = {
       busy = false;
     }
   },
-  open: async (key: string): Promise<Summary | null> => {
+  open: async (rawKey: string): Promise<Summary | null> => {
+    const key = targetKey(rawKey);
     if (!scanned.has(key)) return null;
     current = key;
     return summary();

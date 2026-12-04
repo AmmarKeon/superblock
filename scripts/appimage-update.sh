@@ -15,13 +15,13 @@ PROJECT="${REPO##*/}"
 UPDATE="gh-releases-zsync|$OWNER|$PROJECT|latest|$NAME.zsync"
 
 # Drafts can't be looked up by tag, so find the release by listing (as release-names.sh does).
-# --paginate because the tag may sit past page one on older releases; '|| true'
-# because head closes the pipe (SIGPIPE reads as failure under pipefail).
-ID=$(gh api --paginate "repos/$REPO/releases" -q --arg tag "$TAG" '.[] | select(.tag_name==$tag) | .id' | head -1 || true)
+# gh api has no --arg, so values go through a real jq. --paginate: the tag may sit past
+# page one. '|| true' after head: head closing the pipe reads as failure under pipefail.
+ID=$(gh api --paginate "repos/$REPO/releases" | jq -r --arg tag "$TAG" '.[] | select(.tag_name==$tag) | .id' | head -1 || true)
 [ -n "$ID" ] || { echo "No release for $TAG"; exit 1; }
-asset_id() { gh api "repos/$REPO/releases/$ID/assets" -q --arg name "$1" '.[] | select(.name==$name) | .id'; }
+asset_id() { gh api --paginate "repos/$REPO/releases/$ID/assets" | jq -r --arg name "$1" '.[] | select(.name==$name) | .id' | head -1 || true; }
 
-AID=$(asset_id "$NAME" | head -1 || true)
+AID=$(asset_id "$NAME")
 [ -n "$AID" ] || { echo "No $NAME on $TAG"; exit 1; }
 
 WORK=$(mktemp -d)
@@ -45,20 +45,23 @@ if [ ! -f "$NAME.zsync" ]; then
 fi
 
 # Replace the AppImage and add or replace the .zsync.
-# The previous asset is deleted only after the replacement upload succeeds,
-# so a failed upload never leaves the release without the file.
+# GitHub refuses a second asset with the same name, so: upload under a temporary name,
+# delete the old asset only after that upload succeeded, then rename the new one.
+# A failure at any step leaves the old file in place (or, at worst, the new one under
+# the temporary name), never a release without the file.
 upload() {
-  local file="$1" old rest
-  old=$(asset_id "$file" | head -1)
-  curl -fsS -X POST \
+  local file="$1" old new
+  old=$(asset_id "$file")
+  new=$(curl -fsS -X POST \
     -H "Authorization: Bearer $GH_TOKEN" \
     -H "Content-Type: application/octet-stream" \
     --data-binary "@$file" \
-    "https://uploads.github.com/repos/$REPO/releases/$ID/assets?name=$file" > /dev/null
+    "https://uploads.github.com/repos/$REPO/releases/$ID/assets?name=$file.uploading" | jq -r .id)
+  { [ -n "$new" ] && [ "$new" != "null" ]; } || { echo "Upload of $file failed"; exit 1; }
   if [ -n "$old" ]; then
-    rest=$(gh api "repos/$REPO/releases/$ID/assets" -q --arg name "$file" --arg old "$old" '.[] | select(.name==$name and (.id|tostring)!=$old) | .id')
-    [ -n "$rest" ] && gh api -X DELETE "repos/$REPO/releases/assets/$old"
+    gh api -X DELETE "repos/$REPO/releases/assets/$old"
   fi
+  gh api -X PATCH "repos/$REPO/releases/assets/$new" -f name="$file" > /dev/null
   echo "uploaded $file"
 }
 upload "$NAME"

@@ -15,7 +15,7 @@ import { Types, TYPES_WIDGETS } from "./views/Types";
 import { Age, AGE_WIDGETS } from "./views/Age";
 import { GrowthView, GROWTH_WIDGETS } from "./views/Growth";
 import { Palette } from "./Palette";
-import { ScanDialog, excludeKey, lastScanKey, type LastScan, type ScanTarget } from "./components/ScanDialog";
+import { ScanDialog, excludeKey, lastScanKey, targetKey, type LastScan, type ScanTarget } from "./components/ScanDialog";
 import { FolderMenu, TrashDialog, targetFrom, type FolderTarget } from "./components/FolderMenu";
 import { Customize } from "./components/Customize";
 import logo from "./assets/logo-small.svg";
@@ -159,7 +159,7 @@ function Shell() {
   const openTarget = async (target: ScanTarget) => {
     if (phase === "scanning") return;
     const nonce = ++openNonce.current;
-    if (cached[target.key]) {
+    if (cached[targetKey(target.key)]) {
       const s = await api.open(target.key).catch(() => null);
       if (nonce !== openNonce.current) return; // a newer target won meanwhile
       if (s) {
@@ -303,7 +303,7 @@ function Shell() {
                 total={realDrives.reduce((a, d) => a + d.total, 0)}
                 current={activeKey === ALL_KEY}
                 disabled={phase === "scanning"}
-                scannedAt={cached[ALL_KEY]?.scanned_at}
+                scannedAt={cached[targetKey(ALL_KEY)]?.scanned_at}
                 onClick={() => openTarget(allTarget)}
               />
             )}
@@ -317,7 +317,7 @@ function Shell() {
                 total={d.total}
                 current={activeKey === d.root}
                 disabled={phase === "scanning"}
-                scannedAt={cached[d.root]?.scanned_at}
+                scannedAt={cached[targetKey(d.root)]?.scanned_at}
                 onClick={() => openTarget(targetForDrive(d))}
               />
             ))}

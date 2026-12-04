@@ -5,9 +5,7 @@
 
 use crate::scan::Scan;
 use serde::{Deserialize, Serialize};
-use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
-use std::hash::{Hash, Hasher};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -52,19 +50,38 @@ pub struct Growth {
     pub history: Vec<IndexEntry>,
 }
 
-fn root_key(root: &str) -> String {
-    // Case-insensitive on Windows so C:\Foo and c:\foo share one history.
-    let norm = if cfg!(windows) { root.to_lowercase() } else { root.to_string() };
-    let mut h = DefaultHasher::new();
-    norm.hash(&mut h);
-    let safe: String = norm.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
-    // Keep directory names short: the hash carries uniqueness, the tail keeps them readable.
-    let tail: String = safe.chars().rev().take(48).collect::<Vec<_>>().into_iter().rev().collect();
-    format!("{tail}-{:016x}", h.finish())
+/// FNV-1a, 64-bit. A target's history folder name must never change between builds,
+/// so this is a fixed algorithm, not `DefaultHasher`: its output may change with any
+/// Rust release, which would silently orphan every user's history.
+fn fnv1a(s: &str) -> u64 {
+    s.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3))
 }
 
+/// The history folder name for a scan target: a readable tail plus a stable hash,
+/// so different targets never share a folder. Case-insensitive on Windows.
+fn root_key(root: &str) -> String {
+    let norm = if cfg!(windows) { root.to_lowercase() } else { root.to_string() };
+    let safe: String = norm.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+    let tail: String = safe.chars().rev().take(48).collect::<Vec<_>>().into_iter().rev().collect();
+    format!("{tail}-{:016x}", fnv1a(&norm))
+}
+
+/// The folder name 1.0.0 used: every non-alphanumeric character replaced with `_`.
+/// Different targets could collide in it, which is why it was replaced.
+fn legacy_key(root: &str) -> String {
+    root.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect()
+}
+
+/// The history folder for a target. History saved by 1.0.0 is moved to the new name
+/// the first time, so upgrading never empties anyone's Growth tab.
 fn dir_for(base: &Path, root: &str) -> PathBuf {
-    base.join("snapshots").join(root_key(root))
+    let snapshots = base.join("snapshots");
+    let dir = snapshots.join(root_key(root));
+    let legacy = snapshots.join(legacy_key(root));
+    if !dir.exists() && legacy.is_dir() {
+        let _ = fs::rename(&legacy, &dir);
+    }
+    dir
 }
 
 fn folder_sizes(scan: &Scan) -> Vec<(String, u64)> {
@@ -80,17 +97,24 @@ fn folder_sizes(scan: &Scan) -> Vec<(String, u64)> {
     ids.into_iter().map(|i| (scan.path_of(i), scan.nodes[i as usize].size)).collect()
 }
 
+/// The containing folder of a path written by `Scan::path_of`, which joins with the
+/// platform separator. Only that separator splits: on macOS and Linux `\` and `:` are
+/// ordinary filename characters.
 fn parent_of(path: &str) -> Option<String> {
-    let trimmed = path.trim_end_matches(['\\', '/']);
-    let cut = trimmed.rfind(['\\', '/'])?;
-    let mut p = trimmed[..cut].to_string();
+    let sep = crate::fsys::SEP;
+    let trimmed = path.trim_end_matches(sep);
+    if trimmed.is_empty() {
+        return None; // the unix root itself
+    }
+    let cut = trimmed.rfind(sep)?;
+    let p = &trimmed[..cut];
     if p.is_empty() {
-        return None;
+        return Some(sep.to_string()); // "/home" sits in "/"
     }
-    if p.ends_with(':') {
-        p.push('\\');
+    if cfg!(windows) && p.ends_with(':') {
+        return Some(format!("{p}{sep}")); // "C:\Users" sits in "C:\"
     }
-    Some(p)
+    Some(p.to_string())
 }
 
 fn read_index(dir: &Path) -> Vec<IndexEntry> {
@@ -198,4 +222,108 @@ pub fn record(base: &Path, scan: &Scan) -> Growth {
     let _ = fs::write(dir.join("index.json"), serde_json::to_vec(&index).unwrap_or_default());
     growth.history = index;
     growth
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fsys::SEP;
+    use crate::scan::{Node, AGES, CATS, MONTHS};
+
+    const MIB: u64 = 1 << 20;
+
+    /// A scan of `root` holding one chain `a/b`, all the same size, so any growth
+    /// happens in the deepest folder and the parents only pass it up.
+    fn chain(root: &str, size: u64, at: i64) -> Scan {
+        let node = |name: &str, parent: u32, depth: u16| Node { name: name.into(), parent, depth, size, ..Default::default() };
+        Scan {
+            roots: vec![root.into()],
+            root: root.into(),
+            excluded: Vec::new(),
+            nodes: vec![node(root, u32::MAX, 0), node("a", 0, 1), node("b", 1, 2)],
+            exts: HashMap::new(),
+            months: vec![0; MONTHS],
+            months_older: 0,
+            age_cat: [[0; CATS]; AGES],
+            cloud_bytes: 0,
+            cloud_files: 0,
+            denied: 0,
+            scanned_at: at,
+            duration_ms: 0,
+        }
+    }
+
+    fn scratch(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("superblock-test-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// Growth must name the deepest folder that changed, once, and count the change once.
+    fn assert_counted_once(root: &str) {
+        let base = scratch("grow");
+        record(&base, &chain(root, 10 * MIB, 1_000));
+        let g = record(&base, &chain(root, 30 * MIB, 2_000));
+        let _ = fs::remove_dir_all(&base);
+        assert_eq!(g.grew, 20 * MIB, "the increase is counted once, not once per parent");
+        assert_eq!(g.rows.len(), 1, "only the deepest folder is listed");
+        let expected = format!("{}{SEP}a{SEP}b", root.trim_end_matches(SEP));
+        assert_eq!(g.rows[0].path, expected);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn growth_counts_a_change_once_unix() {
+        assert_counted_once("/");
+        assert_counted_once("/home/me");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn growth_counts_a_change_once_windows() {
+        assert_counted_once(r"C:\");
+        assert_counted_once(r"C:\Users\me");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn parent_of_unix() {
+        assert_eq!(parent_of("/home/u/big").as_deref(), Some("/home/u"));
+        assert_eq!(parent_of("/home").as_deref(), Some("/"), "top-level folders sit in the root");
+        assert_eq!(parent_of("/"), None);
+        assert_eq!(parent_of("/mnt/backup:/x").as_deref(), Some("/mnt/backup:"), "':' is an ordinary character");
+        assert_eq!(parent_of(r"/data/a\b").as_deref(), Some("/data"), r"'\' is an ordinary character");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn parent_of_windows() {
+        assert_eq!(parent_of(r"C:\Users\big").as_deref(), Some(r"C:\Users"));
+        assert_eq!(parent_of(r"C:\Users").as_deref(), Some(r"C:\"));
+        assert_eq!(parent_of(r"C:\"), None);
+    }
+
+    #[test]
+    fn history_folder_names_are_stable_and_distinct() {
+        // Pinned values: if these change, every user's history folder moves.
+        assert_eq!(fnv1a(""), 0xcbf2_9ce4_8422_2325);
+        assert_eq!(fnv1a("a"), 0xaf63_dc4c_8601_ec8c);
+        // 1.0.0 mapped both of these to the same folder name.
+        assert_eq!(legacy_key("/a b"), legacy_key("/a_b"));
+        assert_ne!(root_key("/a b"), root_key("/a_b"));
+    }
+
+    #[test]
+    fn history_from_1_0_0_is_kept() {
+        let base = scratch("legacy");
+        let root = if cfg!(windows) { r"C:\" } else { "/" };
+        let old = base.join("snapshots").join(legacy_key(root));
+        fs::create_dir_all(&old).unwrap();
+        fs::write(old.join("index.json"), b"[]").unwrap();
+        let dir = dir_for(&base, root);
+        let moved = dir.join("index.json").exists() && !old.exists();
+        let _ = fs::remove_dir_all(&base);
+        assert!(moved, "the 1.0.0 folder is renamed to the new name");
+    }
 }

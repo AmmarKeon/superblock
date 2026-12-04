@@ -75,3 +75,6 @@ export const isWindows = /Windows/i.test(platform);
 export const fileManager = isWindows ? "Explorer" : isMac ? "Finder" : "file manager";
 export const trashName = isWindows ? "Recycle Bin" : "Trash";
 export const modKey = isMac ? "⌘" : "Ctrl";
+
+/** A scan target's key as the backend stores it: case-insensitive on Windows (`target_key` in lib.rs). */
+export const targetKey = (key: string) => (isWindows ? key.toLowerCase() : key);

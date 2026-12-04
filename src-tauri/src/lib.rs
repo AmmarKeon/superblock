@@ -58,8 +58,9 @@ fn list_drives() -> Vec<fsys::Drive> {
 }
 
 /// Clears the scan `busy` flag when the scan thread exits, on every path:
-/// completion, cancellation, early return, or a panic in the scanner.
-/// Without this, one panicking scan would reject every later scan until restart.
+/// completion, cancellation, early return, or (in dev builds) a panic in the scanner.
+/// Release builds use `panic = "abort"`, so there a panic ends the app instead; the
+/// guard still covers every normal exit path.
 struct BusyGuard {
     app: AppHandle,
 }
@@ -70,6 +71,14 @@ impl Drop for BusyGuard {
     }
 }
 
+/// The one place a scan target's key is normalised. Every command that takes a key
+/// goes through this, so the same target always finds the same cached scan.
+/// Windows paths ignore case; macOS and Linux keys stay exact. The frontend applies
+/// the same rule (`targetKey` in src/lib/ui.tsx) before looking keys up.
+fn target_key(key: &str) -> String {
+    if cfg!(windows) { key.to_lowercase() } else { key.to_string() }
+}
+
 #[tauri::command]
 fn start_scan(app: AppHandle, state: State<'_, AppState>, key: String, roots: Vec<String>, exclude: Vec<String>) -> Result<(), String> {
     if key.is_empty() {
@@ -77,7 +86,7 @@ fn start_scan(app: AppHandle, state: State<'_, AppState>, key: String, roots: Ve
     }
     // One target, one entry: normalize the key the same way paths are normalized,
     // so the same folder scanned twice replaces its entry instead of doubling memory.
-    let key = if cfg!(windows) { key.to_lowercase() } else { key };
+    let key = target_key(&key);
     let roots: Vec<String> = roots.iter().map(|r| normalize_root(r)).collect();
     if roots.is_empty() {
         return Err("Nothing to scan".into());
@@ -105,6 +114,7 @@ fn start_scan(app: AppHandle, state: State<'_, AppState>, key: String, roots: Ve
             })
         };
 
+        // Only catches in dev builds (release aborts on panic, see BusyGuard).
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| scan::run(&roots, &exclude, &progress)));
         // Always release the ticker: a panicking scan must not leave it emitting forever.
         done.store(true, Relaxed);
@@ -173,6 +183,7 @@ fn with_scan<T>(state: &State<'_, AppState>, f: impl FnOnce(&scan::Scan) -> T) -
 /// None when it hasn't been scanned since the app started.
 #[tauri::command]
 fn open_scan(state: State<'_, AppState>, key: String) -> Option<query::Summary> {
+    let key = target_key(&key);
     let summary = state.scans.read().get(&key).map(|c| query::summary(&c.scan))?;
     *state.current.write() = Some(key);
     Some(summary)
@@ -240,9 +251,10 @@ fn trash_folder(state: State<'_, AppState>, id: u32) -> Result<query::Summary, S
 /// True when one path contains the other (or they are the same).
 fn overlaps(root: &str, path: &str) -> bool {
     let (a, b) = (fsys::norm_key(root), fsys::norm_key(path));
+    // Only the platform separator splits: on macOS and Linux '\' is a filename character.
     let inside = |outer: &str, inner: &str| {
-        let outer = outer.trim_end_matches(['\\', '/']);
-        inner == outer || inner.strip_prefix(outer).is_some_and(|rest| rest.starts_with(['\\', '/']))
+        let outer = outer.trim_end_matches(fsys::SEP);
+        inner == outer || inner.strip_prefix(outer).is_some_and(|rest| rest.starts_with(fsys::SEP))
     };
     inside(&a, &b) || inside(&b, &a)
 }
