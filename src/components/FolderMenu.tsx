@@ -65,7 +65,10 @@ export function FolderMenu({
     if (!el) return;
     const w = el.offsetWidth;
     const h = el.offsetHeight;
-    setPos({ x: Math.min(at.x, window.innerWidth - w - 8), y: Math.min(at.y, window.innerHeight - h - 8) });
+    setPos({
+      x: Math.max(8, Math.min(at.x, window.innerWidth - w - 8)),
+      y: Math.max(8, Math.min(at.y, window.innerHeight - h - 8)),
+    });
     el.querySelector<HTMLButtonElement>("button")?.focus();
   }, [at]);
 
@@ -107,7 +110,9 @@ export function FolderMenu({
       onContextMenu={(e) => e.preventDefault()}
     >
       <div className="ctx-head">
-        <span className="ctx-name">{target.name}</span>
+        <span className="ctx-name" title={target.name}>
+          <bdi dir="auto">{target.name}</bdi>
+        </span>
         {target.size && <span className="num faint">{target.size}</span>}
       </div>
       {visible.map((a, i) => (
@@ -149,12 +154,13 @@ export function TrashDialog({
         <h2 className="dialog-title">Move {target.name} to the {trashName}?</h2>
         <div className="mini-figs" style={{ gridTemplateColumns: "1fr" }}>
           <div>
-            <div className="value">{target.size ?? "–"}</div>
+            <div className="value">{target.size ?? "Unknown size"}</div>
             <div className="label path-line" title={target.path}>
-              <bdi>{target.path}</bdi>
+              <bdi dir="auto">{target.path}</bdi>
             </div>
           </div>
         </div>
+        <p className="panel-sub">The folder leaves every chart at once. It still uses drive space until you empty the {trashName}.</p>
         {error && <div className="error-line">{error}</div>}
         <div className="dialog-actions">
           <Button label="Cancel" variant="secondary" onClick={onCancel} isDisabled={busy} />

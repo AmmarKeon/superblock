@@ -1,0 +1,68 @@
+# Privacy and local data
+
+## Nothing leaves your computer
+
+Superblock never connects to the internet. There's no update check, telemetry, crash reporting, analytics, account, web font or remote image.
+
+This is enforced, not just promised. The app's content security policy allows only its own bundled files and its local bridge to the scanner:
+
+```
+default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';
+font-src 'self'; img-src 'self' data:;
+connect-src 'self' ipc: http://ipc.localhost
+```
+
+Even if code tried to reach a server, the window would block the request.
+
+The scanner reads only names, sizes, times and attributes. It never opens or reads the contents of your files.
+
+Scan results live only in the app's memory. Nothing is written to a temporary folder or cache while scanning, and closing the app frees everything. The only scan data saved to disk is the Growth history below.
+
+## What is stored, and where
+
+### Scan history
+
+Snapshots for the [Growth](tabs/growth.md) tab: for each scan target, an index of past scans (date, total, files, folders) and the folder paths and sizes of the newest 30 scans, for folders of 1 MB or more.
+
+| System | Folder |
+|---|---|
+| Windows | `%APPDATA%\app.superblock.desktop\snapshots` |
+| macOS | `~/Library/Application Support/app.superblock.desktop/snapshots` |
+| Linux | `~/.local/share/app.superblock.desktop/snapshots` |
+
+Each target has its own subfolder. These files contain folder **paths**, which can include your user name and folder names. They stay on your disk.
+
+### Settings
+
+Saved in the app's local storage, inside its web view data folder (on Windows, `%LOCALAPPDATA%\app.superblock.desktop`). Keys start with `superblock:`:
+
+| Setting | What it holds |
+|---|---|
+| `view` | Last tab |
+| `rail-open` | Whether the sidebar is open |
+| `folders-mode` | Folders **Show** mode |
+| `hidden-widgets` | What the pencil switched off, per tab |
+| `hidden-categories` | Categories switched off in legends |
+| `exclude:<target>` | Skip list per target |
+| `last-scan:<target>` | Last scan time, duration, files and size per target |
+
+### Clearing everything
+
+Uninstall, then delete the `app.superblock.desktop` folders listed above.
+
+## What the installer does
+
+On Windows, the installer copies the app, adds Start menu and desktop shortcuts, and registers an uninstaller. It adds no services, scheduled tasks, startup entries or browser extensions. The app runs only when you open it.
+
+## Permissions the app uses
+
+| Ability | Used for |
+|---|---|
+| Read folder listings | Scanning |
+| Open a path in your file manager | **Open**, **Show in Explorer / Finder** |
+| Folder picker | **Scan a folder…**, **Add folders to skip** |
+| Move to Recycle Bin / Trash | **Move to Recycle Bin…**, only after you confirm |
+| Clipboard write | **Copy path**, **Copy name** |
+| Its own data folder | History |
+
+It never deletes anything permanently and never changes files. The app itself never asks for admin rights; only the Windows installer does, and only if you install for all users.

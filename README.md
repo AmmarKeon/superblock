@@ -84,7 +84,7 @@ If Windows says *"Windows protected your PC"*, click **More info**, then **Run a
 
 **macOS**: download `Superblock-macOS-Apple-Silicon.dmg` (M1 and newer) or `Superblock-macOS-Intel.dmg`, open it and drag Superblock to Applications. The app isn't signed by Apple yet, so the first time, right-click it and choose **Open**.
 
-**Linux**: use `Superblock-Linux.AppImage` (make it executable and run it), or install the `.deb` (Ubuntu, Debian) or `.rpm` (Fedora, Red Hat).
+**Linux**: use `Superblock-Linux.AppImage` (make it executable and run it), or install the `.deb` (Ubuntu, Debian) or `.rpm` (Fedora, Red Hat). Superblock is also listed in the [AppImage catalog](https://appimage.github.io/Superblock/), and the AppImage updates in place with [AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate) or Gear Lever.
 
 ### 2. Pick what to scan
 
@@ -131,6 +131,10 @@ Anywhere a folder appears, in lists, charts, the details panel or the growth lis
 - **Shortcuts aren't followed.** Junctions and symlinks are skipped, so nothing is counted twice. On macOS and Linux a scan stays on one filesystem (no `/proc`, `/sys` or network mounts) and hard-linked files are counted once.
 - **Cloud-only files** from OneDrive or Dropbox are counted separately, because they use no disk.
 - **Windows hard links**: system folders hard-link many files, and Windows reports each link, so a full-drive total can come out slightly above "used". The Overview shows that amount on its own.
+
+## Documentation
+
+The [docs](docs/README.md) cover every tab, control and number in detail: [concepts](docs/concepts.md) such as hotspots and dormant folders, [scenarios](docs/scenarios.md) from "my drive is full" to edge cases, [privacy](docs/privacy.md), [platforms](docs/platforms.md), [troubleshooting](docs/troubleshooting.md) and [development](docs/development.md). Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Supported systems
 

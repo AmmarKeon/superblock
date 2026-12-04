@@ -1,0 +1,121 @@
+# Concepts
+
+Every number in Superblock comes from one scan. This page defines what the app counts and how each derived figure is worked out. The short canonical definitions are in [CONTEXT.md](../CONTEXT.md).
+
+## Scan and scan target
+
+A **scan** walks a **scan target** once and builds a tree of every folder in it with sizes, file counts, file types and ages. All five tabs read from that one tree. Nothing is re-read from disk until you rescan.
+
+A scan target is one of:
+
+| Target | What it covers |
+|---|---|
+| A drive (`C:`, `/`, `/Volumes/Data`) | Everything on that drive |
+| **All drives** | Every drive at once, except optical drives. The drives sit one level below a synthetic "All drives" root, so each drive acts like a top-level folder |
+| A folder | One folder and everything inside it, picked with **Scan a folder…** |
+
+Each target remembers its own [skip list](scanning.md#skipping-folders), its own last scan time, and its own [history](tabs/growth.md). Scanning `C:` and scanning **All drives** are separate histories, even though the second includes `C:`.
+
+## Size
+
+- **Size** of a folder is the total of every file anywhere inside it, at any depth. This is the logical file size (what Explorer calls *Size*), not the space allocated on disk.
+- **Directly inside**, also called **own size**, is the total of the files sitting in that folder itself, not in any subfolder.
+- **Scanned** is the size of the whole scan target.
+
+Folders contribute nothing by themselves. An empty folder has size 0.
+
+All sizes use binary units: 1 KB = 1,024 bytes, 1 MB = 1,024 KB, and so on, which matches Windows Explorer. Numbers show at most one decimal (`231.4 GB`) and never use exponent notation.
+
+## Depth
+
+Depth counts levels below the scan target. The target is depth 0, its direct subfolders are depth 1, and so on. In an **All drives** scan the drives are at depth 1, so ranked lists that begin at depth 1 skip the drives themselves when that would be pointless (see [Folders](tabs/folders.md#all-drives-scans)).
+
+## File types (categories)
+
+Every file falls into one of nine **categories** by its extension. The colour of each category is fixed and the same everywhere in the app.
+
+| Category | Examples |
+|---|---|
+| Video | `mp4 mkv mov avi webm m2ts braw r3d prproj` |
+| Apps & games | `exe dll sys msi pak bundle assets bin dat uasset gguf safetensors onnx` |
+| Images & 3D | `jpg png heic raw cr3 nef dng psd svg exr blend fbx obj dds` |
+| Archives & disks | `zip rar 7z tar gz iso img vhdx vmdk qcow2 wim dmg whl` |
+| Audio | `mp3 wav flac aac ogg opus m4a mid als flp wem bnk` |
+| Documents | `pdf docx xlsx pptx txt md epub csv pst ost eml` |
+| Code & data | `rs js ts py java c cpp cs go html css json yaml sql sqlite db pdb rlib wasm lock` |
+| Cache, temp & logs | `tmp log etl dmp bak old cache crdownload part evtx edb` |
+| Other | Everything else, including files with no extension |
+
+Matching ignores letter case. A file's category depends only on its extension, never its contents or folder: `game.bin` counts as Apps & games even in your Documents folder.
+
+You can switch categories off in the [legends](interface.md#legends-that-switch-categories-off). Hidden categories drop out of every chart and total that is split by type.
+
+## Age and last modified
+
+Every file has a **last modified** time: the last time its contents were written. Superblock never uses last-accessed times, because most systems don't update them reliably.
+
+Files fall into six **age buckets** by days since their last write:
+
+| Bucket | Age |
+|---|---|
+| This week | under 7 days |
+| This month | 7 to 29 days |
+| Last 6 months | 30 to 181 days |
+| Last year | 182 to 364 days |
+| 1–3 years | 365 days to just under 3 years |
+| Over 3 years | 3 years or more |
+
+The age colours run from dark blue (new) to pale blue (old). On the dark background the oldest data is the brightest, because old data is usually what you are looking for.
+
+A folder's **newest change inside** is the most recent last-modified time of any file anywhere inside it.
+
+## Old files and dormant folders
+
+These two sound alike but answer different questions.
+
+- **Old files** are files whose last write was over a year ago. The figure counts files, wherever they are. A busy folder like `Windows` or `Program Files` changes every day but still holds gigabytes of old files, because most of what's inside was installed once and never rewritten.
+- A **dormant folder** is a folder where *nothing anywhere inside* changed in the last year: its newest change inside is over 365 days old. Dormant folders are good candidates to archive or delete, because nothing is using them.
+
+Dormant byte totals count only the outermost dormant folder. If `Projects\2019` is dormant, its subfolders are dormant too, but their bytes are counted once, under `2019`. The *number* of dormant folders does count every one of them.
+
+A folder with no files at all has no newest change, so it is never dormant. Empty folders are counted separately.
+
+## Hotspots
+
+A **hotspot** is a folder where the bytes actually live. A folder is a hotspot when both are true:
+
+1. It holds at least 1/10,000 of everything scanned (so tiny folders don't flood the list).
+2. No single subfolder holds half or more of its size.
+
+Why: a plain "biggest folders" list is a chain of parents. `C:` is biggest, then `C:\Users`, then `C:\Users\you`, then `AppData`, each one big only because of the next. Hotspots skip that chain and stop at folders like `Camera`, `Backups` or `steamapps\common`, where the space is spread over many things inside.
+
+The scan target itself is never a hotspot.
+
+## Concentration
+
+Concentration measures how few folders hold most of the bytes. Folders are sorted by their own size (files directly inside), biggest first, and the app finds the smallest share of folders that together hold 50%, 80%, 90% and 99% of all bytes. On a typical drive, well under 1% of folders hold half of everything.
+
+## Bytes the scan can't see, and bytes counted twice
+
+The drive's own *used* figure, from the operating system, rarely matches the scanned total exactly. The Overview shows the difference in one of two ways.
+
+**Not visible to the scan** (*used* is bigger than *scanned*). Common causes:
+
+- Folders the scan couldn't read, such as `System Volume Information`, other users' profiles, or `WindowsApps` without admin rights. The scan counts them as "not readable".
+- System files outside normal folders: the page file, hibernation file, restore points, file-system metadata.
+- Folders you chose to skip.
+- Space allocated beyond each file's logical size (cluster slack).
+
+**Counted more than once** (*scanned* is bigger than *used*). On Windows, system folders like `WinSxS` hard-link the same file into several places. Windows reports each link as a full file, so the scan adds it each time. On macOS and Linux the scanner recognises hard links and counts each file once, so this doesn't happen there.
+
+## Cloud-only files
+
+OneDrive, Dropbox and iCloud can keep a file in the cloud and leave only a placeholder on disk. On Windows, Superblock spots these through the file's *offline* and *recall on access* attributes. It counts them separately as **cloud-only files** and leaves them out of folder sizes, because they use no disk space. It never downloads them: reading attributes doesn't trigger a download.
+
+## Empty folders
+
+A readable folder with no files and no subfolders. In a tree of nested empty folders, only the innermost ones count, because the others still contain a folder. Folders the scan couldn't read are never counted as empty.
+
+## Growth
+
+Each finished scan saves a **snapshot**: the size of every folder of 1 MB or more. Scanning the same target again compares the two snapshots. See [Growth](tabs/growth.md).

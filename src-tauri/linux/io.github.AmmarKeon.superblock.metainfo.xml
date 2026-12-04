@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata: what software centres and the AppImage catalog show for Superblock. -->
+<component type="desktop-application">
+  <id>io.github.AmmarKeon.superblock</id>
+  <name>Superblock</name>
+  <summary>Every folder on every drive, ranked biggest to smallest</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="io.github.ammarkeon">
+    <name>AmmarKeon</name>
+  </developer>
+  <launchable type="desktop-id">Superblock.desktop</launchable>
+
+  <description>
+    <p>
+      Superblock scans a drive, every drive at once, or one folder, and ranks every folder in it by size.
+      Browse it like a file manager that sorts biggest first, or jump straight to the places where the bytes actually live.
+    </p>
+    <ul>
+      <li>Overview: what fills the disk by file type, bytes by month last written, and how few folders hold most of the space</li>
+      <li>Folders: browse or rank every folder by size, dormant data, old files, file count or one file type</li>
+      <li>File types: every extension by count and size</li>
+      <li>Age: dormant folders where nothing changed for a year, and old files hiding in busy folders</li>
+      <li>Growth: what grew and what shrank since the last scan</li>
+    </ul>
+    <p>
+      It never connects to the internet, never reads file contents, and only moves folders to the Trash after you confirm.
+      A scan stays on one disk and counts hard-linked files once.
+    </p>
+  </description>
+
+  <categories>
+    <category>System</category>
+    <category>Utility</category>
+  </categories>
+  <keywords>
+    <keyword>disk</keyword>
+    <keyword>space</keyword>
+    <keyword>usage</keyword>
+    <keyword>storage</keyword>
+    <keyword>folder</keyword>
+    <keyword>analyzer</keyword>
+    <keyword>cleanup</keyword>
+  </keywords>
+
+  <url type="homepage">https://github.com/AmmarKeon/superblock</url>
+  <url type="bugtracker">https://github.com/AmmarKeon/superblock/issues</url>
+  <url type="vcs-browser">https://github.com/AmmarKeon/superblock</url>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>Browsing folders, biggest first, with file types and a details panel</caption>
+      <image>https://raw.githubusercontent.com/AmmarKeon/superblock/main/docs/media/folders.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Overview of every drive by file type, age and concentration</caption>
+      <image>https://raw.githubusercontent.com/AmmarKeon/superblock/main/docs/media/overview.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>File types: every extension by count against size</caption>
+      <image>https://raw.githubusercontent.com/AmmarKeon/superblock/main/docs/media/types.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Age: dormant folders and old files</caption>
+      <image>https://raw.githubusercontent.com/AmmarKeon/superblock/main/docs/media/age.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Growth since the previous scan</caption>
+      <image>https://raw.githubusercontent.com/AmmarKeon/superblock/main/docs/media/growth.png</image>
+    </screenshot>
+  </screenshots>
+
+  <content_rating type="oars-1.1"/>
+
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">760</display_length>
+  </requires>
+
+  <releases>
+    <release version="1.0.0" date="2026-12-03">
+      <description>
+        <p>First release.</p>
+      </description>
+    </release>
+  </releases>
+</component>

@@ -14,12 +14,14 @@ export const CATS = [
 
 // Age is ordinal, so it gets a one-hue ramp. On a dark surface "more" is lighter,
 // so the oldest data is the brightest: cold data is what you came to find.
+// Steps are evenly spaced in OKLab lightness between ramp steps 600 and 150, so
+// neighbouring buckets stay distinguishable (validate_palette --ordinal passes).
 export const AGES = [
   { name: "This week", short: "<1w", color: "#184f95" },
-  { name: "This month", short: "<1m", color: "#1c5cab" },
-  { name: "Last 6 months", short: "<6m", color: "#2a78d6" },
-  { name: "Last year", short: "<1y", color: "#5598e7" },
-  { name: "1–3 years", short: "1–3y", color: "#86b6ef" },
+  { name: "This month", short: "<1m", color: "#2367bb" },
+  { name: "Last 6 months", short: "<6m", color: "#3381df" },
+  { name: "Last year", short: "<1y", color: "#5e9ee9" },
+  { name: "1–3 years", short: "1–3y", color: "#8ab9f0" },
   { name: "Over 3 years", short: "3y+", color: "#b7d3f6" },
 ] as const;
 

@@ -2,7 +2,7 @@
 // By default it serves made-up demo data (lib/demo.ts). Add ?fixture to the URL to use
 // public/fixture.json from your own scan instead:
 //   cargo run --release --example bench -- C:\ --dump ../public/fixture.json
-import type { Detail, Drive, Growth, Progress, Query, Summary, TopResult } from "./api";
+import type { CachedScan, Detail, Drive, Growth, Progress, Query, Summary, TopResult } from "./api";
 import { DEMO_DRIVES, demoDetail, demoGrowth, demoSummary, demoTop } from "./demo";
 
 type Fixture = { summary: Summary; top: TopResult; cold: TopResult; details: Detail[] };
@@ -26,6 +26,9 @@ const emit = (event: string, payload?: unknown) => listeners[event]?.forEach((cb
 let cancelled = false;
 const summary = async (): Promise<Summary> => (useFixture ? (await load()).summary : demoSummary());
 
+// Targets "scanned" since the page loaded, like the desktop app's session cache.
+const scanned = new Map<string, CachedScan>();
+
 export const mockApi = {
   drives: async (): Promise<Drive[]> => {
     if (!useFixture) return DEMO_DRIVES;
@@ -33,7 +36,7 @@ export const mockApi = {
     const total = s.disk_total ?? s.total * 1.3;
     return [{ root: s.root, label: "", fs: "NTFS", kind: "fixed", total, free: s.disk_free ?? total * 0.2 }];
   },
-  scan: async (_roots: string[], _exclude: string[]) => {
+  scan: async (key: string, _roots: string[], _exclude: string[]) => {
     const s = await summary();
     cancelled = false;
     const start = performance.now();
@@ -52,8 +55,11 @@ export const mockApi = {
       };
       emit("scan-progress", p);
     }
+    scanned.set(key, { key, scanned_at: s.scanned_at, duration_ms: s.duration_ms, total: s.total });
     emit("scan-done", s);
   },
+  open: async (key: string): Promise<Summary | null> => (scanned.has(key) ? summary() : null),
+  cached: async (): Promise<CachedScan[]> => [...scanned.values()],
   trash: async (_id: number): Promise<Summary> => {
     throw new Error("Moving to the trash only works in the desktop app");
   },

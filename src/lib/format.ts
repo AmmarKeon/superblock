@@ -1,4 +1,4 @@
-const UNITS = ["B", "KB", "MB", "GB", "TB", "PB"];
+const UNITS = ["B", "KB", "MB", "GB", "TB", "PB", "EB", "ZB"];
 
 /** 1536 → "1.5 KB". Three significant digits, binary multiples (what Explorer shows). */
 export function bytes(n: number, digits = 3): string {
@@ -22,6 +22,7 @@ export function bytesParts(n: number, digits = 3): [string, string] {
 }
 
 export function signedBytes(n: number): string {
+  if (n === 0) return "0 B";
   return `${n >= 0 ? "+" : "−"}${bytes(Math.abs(n))}`;
 }
 
@@ -30,6 +31,9 @@ export const int = (n: number) => nf.format(Math.round(n));
 
 const cf = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 export const compact = (n: number) => (n < 10_000 ? int(n) : cf.format(n));
+
+/** "1 folder" vs "3 folders": every count in the UI goes through this, never a hardcoded plural. */
+export const plural = (n: number, one: string, many?: string) => `${int(n)} ${n === 1 ? one : (many ?? `${one}s`)}`;
 
 export function pct(part: number, whole: number, digits = 1): string {
   if (!whole) return "0%";
@@ -74,6 +78,7 @@ export function date(unix: number): string {
 
 /** A value that is already a percentage → "0.6%", "<0.1%", "12%". One decimal at most. */
 export function pctOf(v: number): string {
+  if (!Number.isFinite(v)) return "–";
   if (v > 0 && v < 0.1) return "<0.1%";
   return `${trim(v.toFixed(v >= 10 ? 0 : 1))}%`;
 }

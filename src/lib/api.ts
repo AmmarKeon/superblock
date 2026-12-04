@@ -1,6 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { mockApi, mockListen } from "./mock";
 
 export type Drive = { root: string; label: string; fs: string; kind: string; total: number; free: number };
 
@@ -83,12 +82,18 @@ export type Growth = {
   history: { at: number; total: number; files: number; dirs: number }[];
 };
 
+/** A target scanned since the app started; opening it again needs no rescan. */
+export type CachedScan = { key: string; scanned_at: number; duration_ms: number; total: number };
+
 /** True inside the desktop app; false in a plain browser (`npm run dev`). */
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 const tauriApi = {
   drives: () => invoke<Drive[]>("list_drives"),
-  scan: (roots: string[], exclude: string[]) => invoke<void>("start_scan", { roots, exclude }),
+  scan: (key: string, roots: string[], exclude: string[]) => invoke<void>("start_scan", { key, roots, exclude }),
+  /** Show a target scanned earlier this session. Null if it needs a scan. */
+  open: (key: string) => invoke<Summary | null>("open_scan", { key }),
+  cached: () => invoke<CachedScan[]>("cached_scans"),
   trash: (id: number) => invoke<Summary>("trash_folder", { id }),
   cancel: () => invoke<void>("cancel_scan"),
   summary: () => invoke<Summary>("get_summary"),
@@ -96,6 +101,12 @@ const tauriApi = {
   detail: (id: number) => invoke<Detail>("folder_detail", { id }),
   growth: () => invoke<Growth | null>("get_growth"),
 };
+
+// The browser demo (lib/mock.ts, lib/demo.ts) loads on demand, so it never ships in the desktop app's startup code.
+const mock = () => import("./mock");
+const mockApi = Object.fromEntries(
+  Object.keys(tauriApi).map((k) => [k, (...args: unknown[]) => mock().then((m) => (m.mockApi as Record<string, (...a: unknown[]) => unknown>)[k](...args))]),
+) as typeof tauriApi;
 
 export const api: typeof tauriApi = inTauri ? tauriApi : mockApi;
 
@@ -105,12 +116,12 @@ export function onScan(handlers: {
   cancelled: () => void;
 }): () => void {
   if (!inTauri) {
-    const offs = [
+    const offs = mock().then(({ mockListen }) => [
       mockListen("scan-progress", (p) => handlers.progress(p as Progress)),
       mockListen("scan-done", (s) => handlers.done(s as Summary)),
       mockListen("scan-cancelled", () => handlers.cancelled()),
-    ];
-    return () => offs.forEach((o) => o());
+    ]);
+    return () => void offs.then((list) => list.forEach((o) => o()));
   }
   const subs: Promise<UnlistenFn>[] = [
     listen<Progress>("scan-progress", (e) => handlers.progress(e.payload)),

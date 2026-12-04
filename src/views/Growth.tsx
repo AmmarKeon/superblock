@@ -1,6 +1,7 @@
 import { Plot } from "@lucasmarkes/hairline/react";
+import { Button } from "@astryxdesign/core/Button";
 import type { Growth } from "../lib/api";
-import { ago, bytes, date, int, signedBytes } from "../lib/format";
+import { ago, bytes, date, int, plural, signedBytes } from "../lib/format";
 import { GREW, SHRANK } from "../lib/palette";
 import { useShown, type WidgetDef } from "../lib/ui";
 import { HistoryLine } from "../charts/svg";
@@ -15,7 +16,7 @@ export const GROWTH_WIDGETS: WidgetDef[] = [
   { id: "changes", label: "What changed", group: "Charts" },
 ];
 
-export function GrowthView({ growth: g }: { growth: Growth | null | undefined }) {
+export function GrowthView({ growth: g, onRescan }: { growth: Growth | null | undefined; onRescan: () => void }) {
   const shown = useShown("growth");
   if (g === undefined) {
     return (
@@ -31,7 +32,8 @@ export function GrowthView({ growth: g }: { growth: Growth | null | undefined })
         <div className="state-box" style={{ padding: "40px 20px" }}>
           <Art figure={Plot} width={240} label="A bar chart" plate="var(--surface)" />
           <h2>No earlier scan of this location</h2>
-          <span className="muted">Scan it again later to compare</span>
+          <span className="muted">Growth compares two scans of the same target — a drive, All drives, or one exact folder. Scan it again later to compare.</span>
+          <Button label="Rescan now" variant="primary" size="sm" onClick={onRescan} />
         </div>
       </div>
     );
@@ -43,22 +45,28 @@ export function GrowthView({ growth: g }: { growth: Growth | null | undefined })
         <section className="panel span-12">
           <div className="figures">
             <Fig label="Compared with" value={date(g.prev_at)} sub={ago(g.prev_at)} />
-            <Fig label="Net change" value={signedBytes(net)} />
+            <Fig label="Net change" value={signedBytes(net)} sub={net === 0 ? "no change" : undefined} />
             <Fig label="Added" value={bytes(g.grew)} />
             <Fig label="Freed" value={bytes(g.shrank)} />
             <Fig label="New folders" value={int(g.new_folders)} sub="over 1 MB" />
             <Fig label="Gone folders" value={int(g.gone_folders)} sub="over 1 MB" />
           </div>
+          <p className="panel-sub" style={{ marginTop: 16 }}>
+            Added and Freed can both be large while the net change is small — you deleted one thing and something else grew.
+          </p>
         </section>
       )}
 
       {shown("history") && g.history.length > 1 && (
         <section className="panel span-12">
           <div className="panel-head">
-            <h2>Size across scans</h2>
+            <div>
+              <h2>Size across scans</h2>
+              <p className="panel-sub">The scanned total at every scan of this target.</p>
+            </div>
             <div className="head-figs num">
               <span>
-                <b>{g.history.length}</b> scans
+                <b>{plural(g.history.length, "scan")}</b>
               </span>
             </div>
           </div>
@@ -69,19 +77,25 @@ export function GrowthView({ growth: g }: { growth: Growth | null | undefined })
       {shown("changes") && (
         <section className="panel span-12">
           <div className="panel-head">
-            <h2>What changed</h2>
+            <div>
+              <h2>What changed</h2>
+              <p className="panel-sub">Folders that changed by 1 MB or more. Right-click any row for actions.</p>
+            </div>
             <div className="legend" style={{ marginTop: 0 }}>
               <span>
-                <i className="swatch" style={{ background: GREW }} />
+                <i className="swatch" style={{ background: GREW }} aria-hidden="true" />
                 Grew
               </span>
               <span>
-                <i className="swatch" style={{ background: SHRANK }} />
+                <i className="swatch" style={{ background: SHRANK }} aria-hidden="true" />
                 Shrank
               </span>
             </div>
           </div>
           <Diverging rows={g.rows.slice(0, 40)} />
+          <p className="panel-sub" style={{ marginTop: 12 }}>
+            A parent folder stays hidden when one subfolder explains most of its change — the list points at the real cause.
+          </p>
         </section>
       )}
     </div>

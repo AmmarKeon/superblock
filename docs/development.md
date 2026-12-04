@@ -1,0 +1,138 @@
+# Development
+
+Superblock is a [Tauri 2](https://tauri.app) app: a Rust backend that scans and answers queries, and a React 19 + TypeScript front end that draws everything. The glossary of terms is in [CONTEXT.md](../CONTEXT.md).
+
+## Layout
+
+```
+src-tauri/
+  src/
+    fsys.rs        shared types (RawEntry, EntryKind, Drive) and the per-OS switch
+    fs_win.rs      Windows: FindFirstFileExW listing, drive list, disk space
+    fs_unix.rs     macOS/Linux: std::fs listing, mounts, statvfs, hard-link keys
+    scan.rs        parallel walk, the folder tree, categories, age buckets
+    query.rs       Summary, ranked folder lists, folder detail
+    history.rs     snapshots on disk and growth between scans
+    lib.rs         Tauri commands, progress events, move to trash
+  examples/bench.rs   headless scan for timing, and fixture dumps
+  tauri.conf.json     window, bundle, installer and security settings
+  capabilities/       what the front end may call (opener, dialog)
+src/
+  App.tsx          shell: sidebar, phases, keyboard, right-click, dialogs
+  Palette.tsx      Ctrl+K command menu
+  views/           Home, Scanning, Overview, Folders, Types, Age, Growth
+  components/      ScanDialog, FolderMenu (+ TrashDialog), Customize, ToggleLegend, Art
+  charts/          SegBar, HBars, svg.tsx (Timeline, Pareto, ExtScatter, Heatmap, HistoryLine), tip.tsx
+  lib/             api.ts, format.ts, palette.ts, prefs.ts, ui.tsx, icons.tsx, mock.ts, demo.ts
+  styles.css       tokens, components, container queries
+scripts/           icons, README art, screenshots, release file names, toolchain env
+docs/              these pages, and docs/media for README images
+```
+
+## How a scan flows
+
+1. **Prompt.** `ScanDialog` collects the target's roots and skip list (from localStorage) and calls `api.scan(roots, exclude)`.
+2. **Command.** `start_scan` in `lib.rs` spawns a thread running `scan::run`. A second thread emits a `scan-progress` event every 100 ms from atomic counters.
+3. **Walk.** `scan::run` lists the root, then recurses into subfolders in parallel with rayon. Each folder becomes a `Node` with its own files' size, count, per-category bytes (`cat[9]`), per-age bytes (`age[6]`) and newest write time. Skipped paths are a set of normalised keys checked before descending. Global tallies (extensions, months, type × age, cloud) are merged under mutexes per folder, not per file.
+4. **Finish.** Nodes are rolled up so each folder's totals include its subtree, children are sorted by size, and the tree is flattened into preorder with a `span` per node, so "everything under X" is a contiguous slice. With several roots, a synthetic *All drives* node 0 sits above the drives.
+5. **Store.** The `Scan` goes into `AppState.scans`, a map from scan target to result kept for the whole session, and becomes the current one. Every query reads the current target; `open_scan` switches it without scanning. Nothing is written to disk except the snapshot. `history::record` writes the snapshot and computes `Growth`. A `scan-done` event carries the `Summary`.
+6. **Query.** Tabs call `top_folders`, `folder_detail`, `get_summary` and `get_growth`. Queries run against the in-memory tree; nothing touches disk.
+7. **Remove.** `trash_folder(id)` calls the `trash` crate, then `Scan::remove(id)` marks the subtree removed and subtracts its numbers from every ancestor, and returns a fresh `Summary`.
+
+## Commands
+
+| Command | Arguments | Returns |
+|---|---|---|
+| `list_drives` | | `Drive[]` |
+| `start_scan` | `key`, `roots`, `exclude` | starts; events `scan-progress`, `scan-done`, `scan-cancelled`. The result is kept under `key` (the scan target) for the session |
+| `open_scan` | `key` | `Summary` of a target scanned this session and makes it current, or null |
+| `cached_scans` | | targets scanned this session, with time, duration and total |
+| `cancel_scan` | | |
+| `get_summary` | | `Summary` |
+| `top_folders` | `Query { mode, sort, cat, min_depth, max_depth, within, search, limit }` | `{ rows, matched, matched_key_sum }` |
+| `folder_detail` | `id` | `{ folder, crumbs, children (≤200) }` |
+| `get_growth` | | `Growth` or null |
+| `trash_folder` | `id` | `Summary` |
+
+`mode` is `total`, `hotspot` or `own`; `sort` is `size`, `cold`, `dormant`, `cat` or `files`. With `within`, only that folder's subtree is ranked and depth counts from it.
+
+## Front-end conventions
+
+- **No hard-coded prose about data.** Every number and sentence that describes the scan is computed from it.
+- **Numbers** go through `lib/format.ts`: binary units, at most one decimal, never exponents.
+- **Colours** come from `lib/palette.ts`. Category order is fixed forever, because it's the colour-blind-safety mechanism; never reorder or cycle it.
+- **Any element that is a folder** spreads `folderAttrs(folder, size)` so the global right-click handler finds it.
+- **Widgets** are declared per tab as `*_WIDGETS` and checked with `useShown(tab)(id)`, so the pencil can list and hide them.
+- **Settings** go through `usePref` / `readPref` / `writePref` with the `superblock:` prefix, wrapped so the app works without storage.
+- **Figures** from Hairline go through `components/Art.tsx`.
+- **Motion** follows the rules in the design notes: no animation on keyboard actions, only first-render staggers, `prefers-reduced-motion` respected.
+
+## Building
+
+Requirements: Node.js 20+, Rust, and the platform's webview build tools (see the [README](../README.md#build-from-source)).
+
+```powershell
+npm install
+npm run tauri dev
+npm run tauri build
+```
+
+### Toolchain inside the project (Windows)
+
+The maintainer keeps Rust inside `dependencies/` (gitignored) with the GNU toolchain, so nothing lands in the user profile and no Visual Studio is needed:
+
+```powershell
+$env:RUSTUP_HOME = "$PWD\dependencies\rustup"; $env:CARGO_HOME = "$PWD\dependencies\cargo"
+.\rustup-init.exe -y --no-modify-path --profile minimal --default-host x86_64-pc-windows-gnu
+. .\scripts\env.ps1
+```
+
+`src-tauri/.cargo/config.toml` sets `link-self-contained=yes` for the GNU target, which avoids clashes with other MinGW installs on the PATH.
+
+### Keeping build output small
+
+The dev profile builds without debug info and optimises dependencies once (`opt-level = 2`, no incremental) so `target/` stays around 1.5 GB instead of many times that. `cd src-tauri; cargo clean` reclaims it all.
+
+## The browser demo
+
+`npm run dev` serves the UI at `http://localhost:1420`. Outside Tauri, `lib/api.ts` swaps in `lib/mock.ts`, which serves a made-up five-drive dataset from `lib/demo.ts` (system, games, media, work, backup), so every screen works in a normal browser.
+
+| URL parameter | Effect |
+|---|---|
+| `?fixture` | Use `public/fixture.json`, a dump of a real scan, instead of the demo data |
+| `?shot=overview` (or `folders`, `types`, `age`, `growth`) | Scan the demo data and open that tab |
+| `?shot=dialog` | Open the All drives scan prompt |
+| `&mode=hotspot` | Set the Folders **Show** mode |
+| `&open=D:\SteamLibrary\steamapps\common` | Start browsing inside that demo folder |
+| `&rail=closed` | Start with the sidebar hidden |
+
+Make a fixture from your own disk (it stays gitignored and is never bundled into builds):
+
+```powershell
+cd src-tauri; cargo run --release --example bench -- C:\ --dump ../public/fixture.json
+```
+
+Without `--dump`, the example just times a scan.
+
+## Assets
+
+| Script | Produces |
+|---|---|
+| `node scripts/icons.mjs` | `src-tauri/icons/*` from `src/assets/logo-small.svg` (≤48 px) and `logo.svg` (larger), including a multi-size `icon.ico`. Uses headless Edge (`BROWSER` overrides the path) |
+| `node scripts/readme-art.mjs` | `docs/media/logo.svg` and the three download buttons |
+| `bash scripts/screenshots.sh` | `docs/media/*.png` from the demo data with headless Edge, 1440 px wide at 2× scale |
+| `src-tauri/linux/io.github.AmmarKeon.superblock.metainfo.xml` | AppStream metadata shipped in the AppImage, `.deb` and `.rpm`. Add a `<release>` entry for each version |
+
+## Continuous integration
+
+- **check.yml**, on every push to `main` and every pull request: type-check and build the front end, and `cargo check` on Windows, macOS and Ubuntu.
+- **release.yml**, on a `v*` tag: builds installers on Windows, macOS (Apple Silicon and Intel) and Ubuntu 22.04 with `tauri-action` into a draft release. A `name-files` job then runs `scripts/release-names.sh`, which renames every file by operating system (`Superblock-Windows-Setup.exe`, `Superblock-macOS-Apple-Silicon.dmg`, …) and writes the *Which file do I need?* table into the release notes, then `scripts/appimage-update.sh`, which repacks the AppImage with update information (`gh-releases-zsync`) and uploads the matching `.zsync`. Run the workflow by hand with a tag to redo just those two steps on an existing release.
+- **check.yml** also validates the AppStream file (`src-tauri/linux/*.metainfo.xml`) with `appstreamcli`.
+
+## Releasing
+
+1. Bump the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`, and add a `<release>` to the AppStream file.
+2. Commit, then `git tag v1.0.1` and `git push --tags`.
+3. Wait for the Release workflow. Check the draft on the Releases page, then publish it.
+
+The README's Windows button links to `releases/latest/download/Superblock-Windows-Setup.exe`, so it always serves the newest published release.

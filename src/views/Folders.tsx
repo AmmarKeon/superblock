@@ -4,11 +4,10 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Plug, Query as QueryArt } from "@lucasmarkes/hairline/react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { demoIdFor } from "../lib/demo";
 import { api, inTauri, type Detail, type FolderRow, type Mode, type Query, type Sort, type Summary } from "../lib/api";
-import { ago, bytes, int, pct } from "../lib/format";
+import { ago, bytes, int, pct, plural } from "../lib/format";
 import { AGES, CATS } from "../lib/palette";
-import { fileManager, useShown, useUi, type WidgetDef } from "../lib/ui";
+import { fileManager, useShownLevel, useUi, type WidgetDef } from "../lib/ui";
 import { usePref } from "../lib/prefs";
 import { SegBar, type Seg } from "../charts/SegBar";
 import { CatLegend } from "../components/ToggleLegend";
@@ -23,6 +22,9 @@ export const FOLDERS_WIDGETS: WidgetDef[] = [
   { id: "d-age", label: "Details: last modified", group: "Charts" },
   { id: "d-children", label: "Details: subfolders", group: "Lists" },
 ];
+
+/** Widgets shown in Essentials mode. Advanced ranking stays under All. */
+const FOLDERS_ESSENTIALS = ["detail", "legend", "d-figures", "d-children"];
 
 type ColorBy = "type" | "age";
 /** "browse" walks the tree one level at a time, like a file manager; the others rank the whole scan. */
@@ -59,14 +61,18 @@ export function Folders({
   searchNonce: number;
   rankInside: { id: number; name: string; nonce: number } | null;
 }) {
-  const shown = useShown("folders");
-  const { hiddenCats } = useUi();
+  const shown = useShownLevel("folders", FOLDERS_ESSENTIALS);
+  const { hiddenCats, showAllCats, level } = useUi();
+  const essentials = level === "essentials";
   const [mode, setMode] = usePref<ShowMode>("folders-mode", "browse");
-  const browse = mode === "browse";
+  // Essentials locks the advanced ranking matrix to Browse by size.
+  const effMode: ShowMode = essentials ? "browse" : mode;
+  const browse = effMode === "browse";
   // The folder being browsed; 0 is the scan root.
   const [cwd, setCwd] = useState(0);
   const [cwdDetail, setCwdDetail] = useState<Detail | null>(null);
   const [sort, setSort] = useState<Sort>("size");
+  const effSort: Sort = essentials ? "size" : sort;
   const [cat, setCat] = useState(0);
   const [depth, setDepth] = useState("any");
   const [colorBy, setColorBy] = useState<ColorBy>("type");
@@ -118,7 +124,7 @@ export function Folders({
   useEffect(() => {
     if (inTauri) return;
     const path = new URLSearchParams(location.search).get("open");
-    if (path) enter(demoIdFor(path));
+    if (path) import("../lib/demo").then(({ demoIdFor }) => enter(demoIdFor(path)));
   }, [scanId]);
 
   useEffect(() => {
@@ -157,8 +163,8 @@ export function Folders({
         ? {
             // One level below the current folder; a search looks through everything below it.
             mode: "total",
-            sort,
-            cat: sort === "cat" ? cat : undefined,
+            sort: effSort,
+            cat: effSort === "cat" ? cat : undefined,
             within: cwd,
             min_depth: 1,
             max_depth: debounced ? undefined : 1,
@@ -166,15 +172,15 @@ export function Folders({
             limit: 1000,
           }
         : {
-            mode,
-            sort,
-            cat: sort === "cat" ? cat : undefined,
+            mode: effMode,
+            sort: effSort,
+            cat: effSort === "cat" ? cat : undefined,
             max_depth: depth === "any" ? undefined : Number(depth),
             min_depth: 1,
             search: debounced || undefined,
             limit: 300,
           },
-    [browse, mode, sort, cat, depth, debounced, cwd],
+    [browse, effMode, effSort, cat, depth, debounced, cwd],
   );
 
   useEffect(() => {
@@ -218,12 +224,12 @@ export function Folders({
   const cwdSize = cwdDetail?.folder.size ?? summary.total;
   const open = (f: FolderRow) => (browse && f.children > 0 ? enter(f.id) : setSelected(f.id));
   // Loose files directly in the browsed folder, shown as their own row, sorted in with the folders.
-  const filesHere = browse && !debounced && sort === "size" && cwdDetail ? cwdDetail.folder.own_size : 0;
+  const filesHere = browse && !debounced && effSort === "size" && cwdDetail ? cwdDetail.folder.own_size : 0;
   const firstSmaller = rows.findIndex((r) => r.key < filesHere);
   const filesHereAt = filesHere > 0 ? (firstSmaller < 0 ? rows.length : firstSmaller) : -1;
   // Every bar shares one scale: the biggest row, folder or loose files.
   const topKey = Math.max(rows[0]?.key ?? 0, filesHere) || 1;
-  const fmtKey = (f: FolderRow) => (sort === "files" ? int(f.key) : bytes(f.key));
+  const fmtKey = (f: FolderRow) => (effSort === "files" ? int(f.key) : bytes(f.key));
 
   const onListKey = (e: React.KeyboardEvent) => {
     if (!rows.length) return;
@@ -246,7 +252,7 @@ export function Folders({
         <span className="rank" />
         <span className="who">
           <span className="n muted">Files in this folder</span>
-          <span className="p files-count num">{int(cwdDetail.folder.own_files)} files, not in any subfolder</span>
+          <span className="p files-count num">{plural(cwdDetail.folder.own_files, "file")}, not in any subfolder</span>
         </span>
         <span className="barcell">
           <span className="sizebar" style={{ width: `${Math.max(2, (filesHere / topKey) * 100)}%`, background: "#4a4945", borderRadius: 4 }} />
@@ -262,58 +268,66 @@ export function Folders({
     <div className={`folders-layout${showDetail ? "" : " no-detail"}`}>
       <div style={{ minWidth: 0 }}>
         <div className="controls">
-          <div>
-            <span className="control-label">Show</span>
-            <SegmentedControl label="Show" size="sm" value={mode} onChange={(v) => setMode(v as ShowMode)}>
-              <SegmentedControlItem value="browse" label="Browse" />
-              <SegmentedControlItem value="hotspot" label="Hotspots" />
-              <SegmentedControlItem value="total" label="All folders" />
-              <SegmentedControlItem value="own" label="Direct files" />
-            </SegmentedControl>
-          </div>
-          <div>
-            <span className="control-label">Rank by</span>
-            <SegmentedControl label="Rank by" size="sm" value={sort} onChange={(v) => setSort(v as Sort)}>
-              <SegmentedControlItem value="size" label="Size" />
-              <SegmentedControlItem value="dormant" label="Dormant" />
-              <SegmentedControlItem value="cold" label="Old files" />
-              <SegmentedControlItem value="files" label="Files" />
-              <SegmentedControlItem value="cat" label="Type" />
-            </SegmentedControl>
-          </div>
-          {sort === "cat" && (
-            <div>
-              <label className="control-label" htmlFor="type-select">
-                Type
-              </label>
-              <select id="type-select" className="native-select" value={cat} onChange={(e) => setCat(Number(e.target.value))}>
-                {CATS.map((c, i) => (
-                  <option key={c.name} value={i}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+          {essentials ? (
+            <p className="panel-sub" style={{ flexBasis: "100%", margin: 0 }}>
+              Browsing biggest first. Switch to <b>All</b> above for Hotspots, Dormant, Old files and the rest.
+            </p>
+          ) : (
+            <>
+              <div>
+                <span className="control-label">Show</span>
+                <SegmentedControl label="Show" size="sm" value={effMode} onChange={(v) => setMode(v as ShowMode)}>
+                  <SegmentedControlItem value="browse" label="Browse" />
+                  <SegmentedControlItem value="hotspot" label="Hotspots" />
+                  <SegmentedControlItem value="total" label="All folders" />
+                  <SegmentedControlItem value="own" label="Direct files" />
+                </SegmentedControl>
+              </div>
+              <div>
+                <span className="control-label">Rank by</span>
+                <SegmentedControl label="Rank by" size="sm" value={effSort} onChange={(v) => setSort(v as Sort)}>
+                  <SegmentedControlItem value="size" label="Size" />
+                  <SegmentedControlItem value="dormant" label="Dormant" />
+                  <SegmentedControlItem value="cold" label="Old files" />
+                  <SegmentedControlItem value="files" label="Files" />
+                  <SegmentedControlItem value="cat" label="Type" />
+                </SegmentedControl>
+              </div>
+              {effSort === "cat" && (
+                <div>
+                  <label className="control-label" htmlFor="type-select">
+                    Type
+                  </label>
+                  <select id="type-select" className="native-select" value={cat} onChange={(e) => setCat(Number(e.target.value))}>
+                    {CATS.map((c, i) => (
+                      <option key={c.name} value={i}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              {!browse && <div>
+                <span className="control-label">Depth</span>
+                <SegmentedControl label="Depth" size="sm" value={depth} onChange={setDepth}>
+                  <SegmentedControlItem value="any" label="Any" />
+                  <SegmentedControlItem value="1" label="1" />
+                  <SegmentedControlItem value="2" label="≤2" />
+                  <SegmentedControlItem value="4" label="≤4" />
+                </SegmentedControl>
+              </div>}
+              <div>
+                <span className="control-label">Colour</span>
+                <SegmentedControl label="Colour by" size="sm" value={colorBy} onChange={(v) => setColorBy(v as ColorBy)}>
+                  <SegmentedControlItem value="type" label="Type" />
+                  <SegmentedControlItem value="age" label="Age" />
+                </SegmentedControl>
+              </div>
+            </>
           )}
-          {!browse && <div>
-            <span className="control-label">Depth</span>
-            <SegmentedControl label="Depth" size="sm" value={depth} onChange={setDepth}>
-              <SegmentedControlItem value="any" label="Any" />
-              <SegmentedControlItem value="1" label="1" />
-              <SegmentedControlItem value="2" label="≤2" />
-              <SegmentedControlItem value="4" label="≤4" />
-            </SegmentedControl>
-          </div>}
-          <div>
-            <span className="control-label">Colour</span>
-            <SegmentedControl label="Colour by" size="sm" value={colorBy} onChange={(v) => setColorBy(v as ColorBy)}>
-              <SegmentedControlItem value="type" label="Type" />
-              <SegmentedControlItem value="age" label="Age" />
-            </SegmentedControl>
-          </div>
           <div className="search-box">
             <span className="control-label">Search</span>
-            <TextInput ref={searchRef} label="Search folder names" isLabelHidden size="sm" value={search} onChange={setSearch} placeholder={browse && cwd !== 0 ? "Search in this folder" : "Folder name"} />
+            <TextInput ref={searchRef} label="Search folder names" isLabelHidden size="sm" value={search} onChange={setSearch} placeholder={browse && cwd !== 0 ? "Search everything below this folder" : "Folder name"} autoComplete="off" hasSpellCheck={false} />
           </div>
         </div>
 
@@ -321,12 +335,12 @@ export function Folders({
           <nav className="path-bar" aria-label="Current folder">
             {[...(cwdDetail?.crumbs ?? []), ...(cwdDetail ? [{ id: cwdDetail.folder.id, name: cwdDetail.folder.name }] : [])].map((c, i, all) => (
               <span key={c.id} className="path-seg">
-                {i > 0 && <span className="faint">›</span>}
+                {i > 0 && <span className="faint" aria-hidden="true">›</span>}
                 {i === all.length - 1 ? (
-                  <b>{c.name.replace(/[\\/]$/, "") || c.name}</b>
+                  <b title={c.name}><bdi dir="auto">{c.name.replace(/[\\/]$/, "") || c.name}</bdi></b>
                 ) : (
-                  <button onClick={() => enter(c.id)}>
-                    {c.name.replace(/[\\/]$/, "") || c.name}
+                  <button onClick={() => enter(c.id)} title={c.name}>
+                    <bdi dir="auto">{c.name.replace(/[\\/]$/, "") || c.name}</bdi>
                   </button>
                 )}
               </span>
@@ -334,25 +348,41 @@ export function Folders({
           </nav>
         )}
 
-        <div className="result-line num">
+        {hiddenCats.length > 0 && (
+          <div className="filter-pill num">
+            <span>Hiding {plural(hiddenCats.length, "file type")} — totals skip them, folder sizes don’t.</span>
+            <button className="link-btn" onClick={showAllCats}>Show all</button>
+          </div>
+        )}
+
+        <div className="result-line num" aria-live="polite">
           {result && (
             <>
               <span>
-                <b>{int(result.matched)}</b> folders
+                <b>{plural(result.matched, "folder")}</b>
+                {debounced ? (browse ? " below here" : " in the whole scan") : ""}
               </span>
               {browse ? (
                 <span>
-                  <b>{bytes(cwdSize)}</b> in total
+                  <b>{bytes(cwdSize)}</b> in total · share is % of this folder
                 </span>
               ) : (
                 <span>
-                  <b>{sort === "files" ? int(result.sum) : bytes(result.sum)}</b> {SORT_UNIT[sort]}
+                  <b>{effSort === "files" ? int(result.sum) : bytes(result.sum)}</b> {SORT_UNIT[effSort]} · share is % of the scan
                 </span>
               )}
               {browse && cwd !== 0 && (
                 <span className="faint">
                   <kbd>Backspace</kbd> up
                 </span>
+              )}
+              {!browse && effSort !== "size" && (
+                <span className="faint">Only folders with a value are listed</span>
+              )}
+              {debounced && (
+                <button className="link-btn" onClick={() => { setSearch(""); setDebounced(""); searchRef.current?.focus(); }}>
+                  Clear search
+                </button>
               )}
             </>
           )}
@@ -374,6 +404,11 @@ export function Folders({
               <div className="state-box">
                 <Art figure={QueryArt} width={110} label="A query with no results" plate="var(--surface)" />
                 <span className="muted">{browse && !debounced ? "No subfolders" : "No folders match"}</span>
+                {debounced && (
+                  <button className="link-btn" onClick={() => { setSearch(""); setDebounced(""); searchRef.current?.focus(); }}>
+                    Clear search
+                  </button>
+                )}
               </div>
             )}
             {rows.map((f, i) => [
@@ -387,15 +422,15 @@ export function Folders({
                 style={stagger ? ({ "--i": i } as React.CSSProperties) : { animation: "none" }}
                 onClick={() => open(f)}
                 onDoubleClick={() => !browse && enter(f.id)}
-                title={browse && f.children > 0 ? `Open ${f.name}` : undefined}
+                title={browse && f.children > 0 ? `Open ${f.name}\n${f.path}` : f.path}
                 {...folderAttrs(f, fmtKey(f))}
               >
                 <span className="rank">{i + 1}</span>
                 <span className="who">
-                  <span className="n">{f.name}</span>
+                  <span className="n"><bdi dir="auto">{f.name.trim() || "Untitled"}</bdi></span>
                   {f.path !== f.name && (
                     <span className="p" title={f.path}>
-                      <bdi>{browse && !debounced ? `${int(f.children)} folders · ${int(f.files)} files` : f.path}</bdi>
+                      <bdi dir="auto">{browse && !debounced ? `${plural(f.children, "folder")} · ${plural(f.files, "file")}` : f.path}</bdi>
                     </span>
                   )}
                 </span>
@@ -406,7 +441,7 @@ export function Folders({
                 </span>
                 <span className="size">{fmtKey(f)}</span>
                 <span className="share">
-                  {sort === "files" ? pct(f.files, browse ? (cwdDetail?.folder.files ?? summary.files) : summary.files) : pct(f.key, browse ? cwdSize : summary.total)}
+                  {effSort === "files" ? pct(f.files, browse ? (cwdDetail?.folder.files ?? summary.files) : summary.files) : pct(f.key, browse ? cwdSize : summary.total)}
                 </span>
               </button>,
             ])}
@@ -454,7 +489,7 @@ function DetailPanel({
   onRankInside: (d: Detail) => void;
   canEnter: boolean;
 }) {
-  const shown = useShown("folders");
+  const shown = useShownLevel("folders", FOLDERS_ESSENTIALS);
   const { hiddenCats } = useUi();
   if (!detail)
     return (
@@ -480,12 +515,12 @@ function DetailPanel({
         <nav className="crumbs" aria-label="Path">
           {detail.crumbs.map((c, i) => (
             <span key={c.id}>
-              {i > 0 && "› "}
-              <button onClick={() => onSelect(c.id)}>{c.name.replace(/[\\/]$/, "") || c.name}</button>
+              {i > 0 && <span aria-hidden="true">› </span>}
+              <button onClick={() => onSelect(c.id)} title={c.name}><bdi dir="auto">{c.name.replace(/[\\/]$/, "") || c.name}</bdi></button>
             </span>
           ))}
         </nav>
-        <div className="detail-title">{f.name}</div>
+        <div className="detail-title"><bdi dir="auto">{f.name}</bdi></div>
       </div>
 
       {shown("d-figures") && (
@@ -496,11 +531,11 @@ function DetailPanel({
           </div>
           <div>
             <div className="value">{int(f.files)}</div>
-            <div className="label">files</div>
+            <div className="label">{f.files === 1 ? "file" : "files"}</div>
           </div>
           <div>
             <div className="value">{int(f.dirs)}</div>
-            <div className="label">subfolders</div>
+            <div className="label">{f.dirs === 1 ? "subfolder" : "subfolders"}</div>
           </div>
           <div>
             <div className="value">{bytes(f.own_size)}</div>
@@ -521,12 +556,12 @@ function DetailPanel({
 
       {shown("d-type") && (
         <div>
-          <h3 className="sub-h">File types</h3>
+          <h3 className="sub-h">File types in this folder</h3>
           <SegBar segs={catSegs(f, hiddenCats)} height={14} />
           <div className="legend">
             {topCats.map((c) => (
               <span key={c.name}>
-                <i className="swatch" style={{ background: c.color }} />
+                <i className="swatch" style={{ background: c.color }} aria-hidden="true" />
                 {c.name} <span className="num faint">{pct(c.v, f.size)}</span>
               </span>
             ))}
@@ -536,13 +571,13 @@ function DetailPanel({
 
       {shown("d-age") && (
         <div>
-          <h3 className="sub-h">Last modified</h3>
+          <h3 className="sub-h">Last modified in this folder</h3>
           <SegBar segs={ageSegs(f)} height={14} />
           <div className="legend">
             {AGES.map((a, i) =>
               f.age[i] / (f.size || 1) >= 0.05 ? (
                 <span key={a.name}>
-                  <i className="swatch" style={{ background: a.color }} />
+                  <i className="swatch" style={{ background: a.color }} aria-hidden="true" />
                   {a.short} <span className="num faint">{pct(f.age[i], f.size)}</span>
                 </span>
               ) : null,
@@ -554,12 +589,12 @@ function DetailPanel({
       {shown("d-children") && detail.children.length > 0 && (
         <div>
           <h3 className="sub-h">
-            Subfolders <span className="num faint">{int(f.children)}</span>
+            Subfolders <span className="num faint">{plural(f.children, "subfolder")}</span>
           </h3>
           <div className="kids">
             {detail.children.map((k) => (
               <button key={k.id} className="kid" onClick={() => onSelect(k.id)} title={k.path} {...folderAttrs(k, bytes(k.size))}>
-                <span className="n">{k.name}</span>
+                <span className="n"><bdi dir="auto">{k.name}</bdi></span>
                 <span className="v">{bytes(k.size)}</span>
                 <span className="b" style={{ width: `${Math.max(1, (k.size / kidMax) * 100)}%` }} />
               </button>

@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { open } from "@tauri-apps/plugin-dialog";
-import { api, inTauri, onScan, type Drive, type Growth, type Progress, type Summary } from "./lib/api";
-import { ago, bytes, duration, int } from "./lib/format";
+import { api, inTauri, onScan, type CachedScan, type Drive, type Growth, type Progress, type Summary } from "./lib/api";
+import { ago, bytes, duration, plural } from "./lib/format";
 import { readPref, usePref, writePref } from "./lib/prefs";
-import { modKey, trashName, UiProvider, type WidgetDef } from "./lib/ui";
+import { modKey, trashName, UiProvider, useUi, type DetailLevel, type WidgetDef } from "./lib/ui";
 import { PanelLeftIcon, PencilIcon } from "./lib/icons";
 import { Home } from "./views/Home";
 import { Scanning } from "./views/Scanning";
@@ -43,6 +43,11 @@ function Shell() {
   const [drives, setDrives] = useState<Drive[]>([]);
   const [phase, setPhase] = useState<Phase>("home");
   const [scanning, setScanning] = useState<ScanTarget | null>(null);
+  const scanningRef = useRef<ScanTarget | null>(null);
+  // The target the tabs are showing, and every target scanned since the app started.
+  const [shown, setShown] = useState<ScanTarget | null>(null);
+  const [cached, setCached] = useState<Record<string, CachedScan>>({});
+  const scannedKeys = useMemo(() => new Set(Object.keys(cached)), [cached]);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
   // undefined while loading, null when there is no earlier scan to compare with.
@@ -70,6 +75,12 @@ function Shell() {
     api.drives().then(setDrives).catch((e) => setError(String(e)));
   }, []);
 
+  const refreshCached = () =>
+    api
+      .cached()
+      .then((list) => setCached(Object.fromEntries(list.map((c) => [c.key, c]))))
+      .catch(() => {});
+
   // Browser demo only: ?shot=<view|dialog|home>&mode=<folders mode>&open=<path> stages a screen
   // on the made-up demo data, for README screenshots.
   useEffect(() => {
@@ -87,7 +98,7 @@ function Shell() {
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 4000);
+    const t = setTimeout(() => setToast(null), 6000);
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -99,12 +110,14 @@ function Shell() {
           setSummary(s);
           setPhase("ready");
           setScanId((n) => n + 1);
-          setScanning((t) => {
-            if (t) writePref<LastScan>(lastScanKey(t.key), { at: s.scanned_at, ms: s.duration_ms, files: s.files, total: s.total });
-            return t;
-          });
+          const t = scanningRef.current;
+          if (t) {
+            writePref<LastScan>(lastScanKey(t.key), { at: s.scanned_at, ms: s.duration_ms, files: s.files, total: s.total });
+            setShown(t);
+          }
           api.growth().then(setGrowth).catch(() => setGrowth(null));
           api.drives().then(setDrives).catch(() => {});
+          refreshCached();
         },
         cancelled: () => setPhase((p) => (p === "scanning" ? (summary ? "ready" : "home") : p)),
       }),
@@ -115,29 +128,43 @@ function Shell() {
     setAsking(null);
     setError(null);
     setScanning(target);
+    scanningRef.current = target;
     setProgress(null);
-    setGrowth(undefined);
     setPhase("scanning");
     try {
-      await api.scan(target.roots, exclude);
+      await api.scan(target.key, target.roots, exclude);
     } catch (e) {
       setError(String(e));
       setPhase((p) => (p === "scanning" ? "home" : p));
     }
   }, []);
 
-  const pickFolder = useCallback(async () => {
+  /** A target scanned this session opens at once; anything else asks before scanning. */
+  const openTarget = async (target: ScanTarget) => {
+    if (phase === "scanning") return;
+    if (cached[target.key]) {
+      const s = await api.open(target.key).catch(() => null);
+      if (s) {
+        setSummary(s);
+        setShown(target);
+        setPhase("ready");
+        setScanId((n) => n + 1);
+        setGrowth(undefined);
+        api.growth().then(setGrowth).catch(() => setGrowth(null));
+        return;
+      }
+      refreshCached();
+    }
+    setAsking(target);
+  };
+
+  const pickFolder = async () => {
     if (!inTauri) return;
     const dir = await open({ directory: true, multiple: false, title: "Choose a folder to scan" });
-    if (typeof dir === "string") setAsking({ key: dir, roots: [dir], title: dir });
-  }, []);
-
-  const currentTarget = (): ScanTarget | null => {
-    if (!summary) return null;
-    if (summary.roots.length > 1) return allTarget;
-    const d = drives.find((x) => x.root === summary.root);
-    return d ? targetForDrive(d) : { key: summary.root, roots: [summary.root], title: summary.root };
+    if (typeof dir === "string") openTarget({ key: dir, roots: [dir], title: dir });
   };
+
+  const currentTarget = (): ScanTarget | null => (summary ? shown : null);
   const rescan = () => {
     const t = currentTarget();
     if (t) startScan(t, readPref<string[]>(excludeKey(t.key), []));
@@ -203,7 +230,8 @@ function Shell() {
       const s = await api.trash(trashing.target.id);
       setSummary(s);
       setScanId((n) => n + 1);
-      setToast(`${trashing.target.name} moved to the ${trashName}`);
+      refreshCached();
+      setToast(`${trashing.target.name} moved to the ${trashName}. Empty the ${trashName} to get the space back.`);
       setTrashing(null);
     } catch (e) {
       setTrashing({ ...trashing, busy: false, error: String(e) });
@@ -248,12 +276,13 @@ function Shell() {
             {realDrives.length > 1 && (
               <RailDrive
                 name="All drives"
-                meta={`${int(realDrives.length)} drives`}
+                meta={plural(realDrives.length, "drive")}
                 used={realDrives.reduce((a, d) => a + d.total - d.free, 0)}
                 total={realDrives.reduce((a, d) => a + d.total, 0)}
                 current={activeKey === ALL_KEY}
                 disabled={phase === "scanning"}
-                onClick={() => setAsking(allTarget)}
+                scannedAt={cached[ALL_KEY]?.scanned_at}
+                onClick={() => openTarget(allTarget)}
               />
             )}
             {realDrives.map((d) => (
@@ -266,7 +295,8 @@ function Shell() {
                 total={d.total}
                 current={activeKey === d.root}
                 disabled={phase === "scanning"}
-                onClick={() => setAsking(targetForDrive(d))}
+                scannedAt={cached[d.root]?.scanned_at}
+                onClick={() => openTarget(targetForDrive(d))}
               />
             ))}
           </nav>
@@ -309,19 +339,25 @@ function Shell() {
           </button>
         )}
         {phase === "home" && (
-          <Home drives={drives} onAll={() => setAsking(allTarget)} onDrive={(d) => setAsking(targetForDrive(d))} onPick={pickFolder} error={error} />
+          <Home drives={drives} onAll={() => openTarget(allTarget)} onDrive={(d) => openTarget(targetForDrive(d))} onPick={pickFolder} error={error} />
         )}
         {phase === "scanning" && <Scanning root={scanning?.title ?? ""} progress={progress} />}
         {phase === "ready" && summary && (
           <>
             <header className="topbar">
               <div className="where">
-                <div className="root">{summary.roots.length > 1 ? "All drives" : summary.root}</div>
+                <h1 className="root">{summary.roots.length > 1 ? "All drives" : summary.root}</h1>
                 <div className="meta num">
-                  {ago(summary.scanned_at)} · {duration(summary.duration_ms)} · {int(summary.files)} files · {int(summary.dirs)} folders
-                  {summary.excluded.length > 0 && ` · ${int(summary.excluded.length)} skipped`}
+                  {ago(summary.scanned_at)} · {duration(summary.duration_ms)} · {plural(summary.files, "file")} · {plural(summary.dirs, "folder")}
+                  {summary.excluded.length > 0 && ` · ${plural(summary.excluded.length, "folder")} skipped`}
                 </div>
               </div>
+              {Date.now() / 1000 - summary.scanned_at > 900 && (
+                <span className="stale-pill" title="These numbers are from an earlier scan and may be out of date">
+                  Results from {ago(summary.scanned_at)}
+                  <Button label="Rescan" variant="secondary" size="sm" onClick={rescan} />
+                </span>
+              )}
               <Button label="Rescan" variant="secondary" size="sm" onClick={rescan} />
             </header>
             <div className="tabs">
@@ -341,22 +377,23 @@ function Shell() {
                   ))}
                 </SegmentedControl>
               </div>
+              <DetailsToggle />
             </div>
             <div className="view" key={current.id}>
               {editing && <Customize tab={current.id} title={current.label} defs={current.widgets} onClose={() => setEditing(false)} />}
-              {current.id === "overview" && <Overview summary={summary} onOpen={() => setView("folders")} />}
+              {current.id === "overview" && <Overview summary={summary} onGo={(t) => setView(t)} />}
               {current.id === "folders" && (
                 <Folders summary={summary} scanId={scanId} focus={focus} searchNonce={searchNonce} rankInside={rankInside} />
               )}
               {current.id === "types" && <Types summary={summary} scanId={scanId} />}
               {current.id === "age" && <Age summary={summary} scanId={scanId} />}
-              {current.id === "growth" && <GrowthView growth={growth} />}
+              {current.id === "growth" && <GrowthView growth={growth} onRescan={rescan} />}
             </div>
           </>
         )}
       </main>
 
-      <Palette isOpen={paletteOpen} onOpenChange={setPaletteOpen} views={VIEWS} drives={realDrives} hasScan={phase === "ready"} onPick={onPick} />
+      <Palette isOpen={paletteOpen} onOpenChange={setPaletteOpen} views={VIEWS} drives={realDrives} hasScan={phase === "ready"} scanned={scannedKeys} onPick={onPick} />
       {asking && <ScanDialog target={asking} drives={drives} onClose={() => setAsking(null)} onConfirm={(_, ex) => startScan(asking, ex)} />}
       {menu && (
         <FolderMenu
@@ -383,6 +420,18 @@ function Shell() {
   );
 }
 
+function DetailsToggle() {
+  const { level, setLevel } = useUi();
+  return (
+    <div title={level === "all" ? "Showing every chart and number" : "Showing the essentials. Switch to All for every chart and number."}>
+      <SegmentedControl label="Details" size="sm" value={level} onChange={(v) => setLevel(v as DetailLevel)}>
+        <SegmentedControlItem value="essentials" label="Essentials" />
+        <SegmentedControlItem value="all" label="All" />
+      </SegmentedControl>
+    </div>
+  );
+}
+
 function RailDrive({
   name,
   label,
@@ -391,6 +440,7 @@ function RailDrive({
   total,
   current,
   disabled,
+  scannedAt,
   onClick,
 }: {
   name: string;
@@ -400,17 +450,31 @@ function RailDrive({
   total: number;
   current: boolean;
   disabled: boolean;
+  /** Set when this target was scanned since the app started: it opens without scanning. */
+  scannedAt?: number;
   onClick: () => void;
 }) {
   const share = total ? used / total : 0;
   return (
-    <button className="drive" aria-current={current} disabled={disabled} onClick={onClick}>
-      <span className="drive-name">
+    <button
+      className="drive"
+      aria-current={current}
+      disabled={disabled}
+      onClick={onClick}
+      title={scannedAt ? `Scanned ${ago(scannedAt)}. Opens without scanning again` : `Scan ${name}`}
+    >
+      <span className="drive-name" title={label ? `${name} ${label}` : name}>
+        {scannedAt != null && (
+          <>
+            <i className="scanned-dot" aria-hidden="true" />
+            <span className="visually-hidden">Scanned. </span>
+          </>
+        )}
         {name} {label && <span className="muted">{label}</span>}
       </span>
       <span className="drive-meta num">{meta}</span>
-      <span className={`meter${share > 0.9 ? " warn" : ""}`}>
-        <i style={{ width: `${share * 100}%` }} />
+      <span className={`meter${share > 0.9 ? " warn" : ""}`} role="progressbar" aria-label={`${name} used space`} aria-valuenow={Math.round(Math.min(1, share) * 100)} aria-valuemin={0} aria-valuemax={100}>
+        <i style={{ width: `${Math.min(100, share * 100)}%` }} aria-hidden="true" />
       </span>
     </button>
   );

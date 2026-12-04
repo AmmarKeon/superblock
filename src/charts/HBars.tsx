@@ -20,9 +20,15 @@ export function HBars({ items, max }: { items: HBar[]; max?: number }) {
   return (
     <div className="hbars" onPointerLeave={hide}>
       {items.map((it) => (
-        <div className="hbar" key={it.key} {...it.attrs} onPointerMove={(e) => show(e, it.tip)}>
+        <div
+          className="hbar"
+          key={it.key}
+          {...it.attrs}
+          title={typeof it.tip.title === "string" ? it.tip.title : undefined}
+          onPointerMove={(e) => show(e, it.tip)}
+        >
           <div className="name">
-            {it.swatch !== false && <i className="swatch" style={{ background: it.color }} />}
+            {it.swatch !== false && <i className="swatch" style={{ background: it.color }} aria-hidden="true" />}
             <span>{it.label}</span>
           </div>
           <div className="track">

@@ -13,7 +13,9 @@ export function Scanning({ root, progress }: { root: string; progress: Progress 
       <div className="stage">
         <Art figure={Sieve} width={300} label="A sieve" plate="var(--bg)" />
         <div>
-          <h1>{root}</h1>
+          <h1 className="scan-root" title={root}>
+            {root}
+          </h1>
           <div className="current-path" title={p.current}>
             {p.current || "Starting"}
           </div>
