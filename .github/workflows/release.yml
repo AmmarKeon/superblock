@@ -59,6 +59,9 @@ jobs:
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Signs the updater files; installed copies refuse an update without this signature.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ github.ref_name }}
           releaseName: Superblock ${{ github.ref_name }}
@@ -66,6 +69,8 @@ jobs:
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}
+          # latest.json tells installed copies about this release (the built-in updater).
+          includeUpdaterJson: true
 
   # The command-line tool (no window, no Tauri): one small archive per system, attached to the same draft.
   cli:
@@ -113,11 +118,11 @@ jobs:
       - name: Attach to the draft release
         shell: bash
         run: |
-          ID=$(gh api "repos/${{ github.repository }}/releases" --paginate -q ".[] | select(.tag_name==\"${{ github.ref_name }}\") | .id" | head -1)
+          ID=$(gh api "repos/${{ github.repository }}/releases" --paginate -q ".[] | select(.tag_name==\"${{ github.ref_name }}\") | .id" | head -1 || true)
           curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream"             --data-binary "@${{ matrix.asset }}"             "https://uploads.github.com/repos/${{ github.repository }}/releases/$ID/assets?name=${{ matrix.asset }}"
 
-  # Give every installer a name that says which system it is for, write the notes,
-  # and make the AppImage updatable with AppImageUpdate.
+  # Give every installer a name that says which system it is for, point latest.json at
+  # the new names, write the notes, and make the AppImage updatable with AppImageUpdate.
   name-files:
     needs: [build, cli]
     if: always() && ((needs.build.result == 'success' && needs.cli.result == 'success') || github.event_name == 'workflow_dispatch')
@@ -127,6 +132,10 @@ jobs:
       TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
-      - run: bash scripts/release-names.sh "${{ github.repository }}" "$TAG"
       - run: sudo apt-get update && sudo apt-get install -y zsync jq
+      - run: bash scripts/release-names.sh "${{ github.repository }}" "$TAG"
+      # Repacking the AppImage changes it, so it is signed again for the built-in updater.
       - run: bash scripts/appimage-update.sh "${{ github.repository }}" "$TAG"
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}

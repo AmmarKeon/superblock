@@ -3,18 +3,207 @@
 @import "@astryxdesign/core/astryx.css";
 @import "@astryxdesign/theme-neutral/theme.css";
 
-/* App-level roles. Astryx tokens first, with fallbacks so charts never go blank. */
+/* ───────── Colour tokens ─────────
+ * Every colour in the app is one of these. Two sets, dark and light, picked by
+ * `data-theme` on <html> (Astryx's <Theme mode> sets it; lib/theme.ts chooses
+ * the mode). With no `data-theme` the app follows the system: dark is the base,
+ * and the media block switches to light. The guard `:not([data-theme="dark"])`
+ * lets an explicit choice beat the system both ways.
+ *
+ * --cat-1…9 and --age-1…6 are read by lib/palette.ts. Never reorder the
+ * category slots: their order is what keeps neighbours apart for colour-blind
+ * readers. Both sets pass validate_palette (docs/development.md). */
 :root {
   color-scheme: dark;
-  --bg: var(--color-background-body, #121211);
-  --surface: var(--color-background-surface, #1a1a19);
-  --raised: var(--color-background-card, #20201f);
-  --line: color-mix(in oklab, var(--color-border, #2e2e2c) 70%, transparent);
-  --ink: var(--color-text-primary, #f0efec);
-  --ink-2: var(--color-text-secondary, #c3c2b7);
+  --bg: #121211;
+  --surface: #1a1a19;
+  --raised: #20201f;
+  --line: color-mix(in oklab, #2e2e2c 70%, transparent);
+  --ink: #f0efec;
+  --ink-2: #c3c2b7;
   --ink-3: #8f8e86;
   --grid: #2a2a28;
   --accent: #3987e5;
+  --scrollbar: #3a3a37;
+
+  /* File categories, fixed slot order. */
+  --cat-1: #3987e5;
+  --cat-2: #d95926;
+  --cat-3: #199e70;
+  --cat-4: #c98500;
+  --cat-5: #d55181;
+  --cat-6: #0ca30c;
+  --cat-7: #9085e9;
+  --cat-8: #e66767;
+  --cat-9: #6f6e69;
+
+  /* Age, one hue: the oldest bucket stands out most (lightest on dark). */
+  --age-1: #184f95;
+  --age-2: #2367bb;
+  --age-3: #3381df;
+  --age-4: #5e9ee9;
+  --age-5: #8ab9f0;
+  --age-6: #b7d3f6;
+
+  /* Growth (diverging) and chart neutrals. */
+  --seq: #3987e5;
+  --grew: #e66767;
+  --shrank: #3987e5;
+  --centre-line: #3a3a37;
+  --space-hidden: #4a4945;
+  --space-free: #3a3a37;
+  --files-here: #4a4945;
+  --dot-other: #6f6e69;
+  --guide-line: #5b5a55;
+  --axis-line: #3a3a37;
+  --heat-empty: #1f1f1e;
+  --heat-full: #86b6ef;
+  --heat-ink-full: #0b0b0b;
+
+  /* Chrome: meters, menus, tooltips, rows, figures. */
+  --meter-track: #1d3352;
+  --warn: #ec835a;
+  --danger: #e66767;
+  --danger-soft: #ec8a8a;
+  --tip-bg: #2a2a28;
+  --menu-bg: #262624;
+  --menu-sep: #34342f;
+  --menu-hover: #33332f;
+  --row-selected: #23272e;
+  --skel-hi: #262624;
+  --shadow-tip: 0 8px 24px rgb(0 0 0 / 0.35);
+  --shadow-menu: 0 12px 32px rgb(0 0 0 / 0.45);
+  --figure-hi: #f0efec;
+  --figure-edge: #a1a1aa;
+  --figure-mid: #52525b;
+  --figure-lo: #2e2e2b;
+  --figure-lo-deep: #27272a;
+}
+
+/* Light set. Declared twice, identically: once for the system setting, once
+ * for the explicit choice. Keep the two blocks in step. */
+@media (prefers-color-scheme: light) {
+  :root:where(:not([data-theme="dark"])) {
+    color-scheme: light;
+    --bg: #f9f9f7;
+    --surface: #fcfcfb;
+    --raised: #ffffff;
+    --line: rgba(11, 11, 11, 0.1);
+    --ink: #0b0b0b;
+    --ink-2: #52514e;
+    --ink-3: #6f6e69;
+    --grid: #e1e0d9;
+    --accent: #2a78d6;
+    --scrollbar: #c3c2b7;
+    --cat-1: #2a78d6;
+    --cat-2: #eb6834;
+    --cat-3: #1baf7a;
+    --cat-4: #eda100;
+    --cat-5: #e87ba4;
+    --cat-6: #008300;
+    --cat-7: #6250d6;
+    --cat-8: #e34948;
+    --cat-9: #898781;
+    --age-1: #86b6ef;
+    --age-2: #599be8;
+    --age-3: #307edc;
+    --age-4: #2164b7;
+    --age-5: #164c91;
+    --age-6: #0d366b;
+    --seq: #2a78d6;
+    --grew: #e34948;
+    --shrank: #2a78d6;
+    --centre-line: #c3c2b7;
+    --space-hidden: #a3a29b;
+    --space-free: #e1e0d9;
+    --files-here: #a3a29b;
+    --dot-other: #898781;
+    --guide-line: #a3a29b;
+    --axis-line: #c3c2b7;
+    --heat-empty: #f0efec;
+    --heat-full: #184f95;
+    --heat-ink-full: #ffffff;
+    --meter-track: #d3e3f7;
+    --warn: #eb6834;
+    --danger: #c4302f;
+    --danger-soft: #c4302f;
+    --tip-bg: #ffffff;
+    --menu-bg: #ffffff;
+    --menu-sep: #e8e7e2;
+    --menu-hover: #efeeea;
+    --row-selected: #e5edf8;
+    --skel-hi: #efeeea;
+    --shadow-tip: 0 0 0 1px rgba(11, 11, 11, 0.08), 0 8px 24px rgb(20 20 10 / 0.12);
+    --shadow-menu: 0 0 0 1px rgba(11, 11, 11, 0.08), 0 12px 32px rgb(20 20 10 / 0.16);
+    --figure-hi: #232322;
+    --figure-edge: #a3a29b;
+    --figure-mid: #c3c2b7;
+    --figure-lo: #e1e0d9;
+    --figure-lo-deep: #e1e0d9;
+  }
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f9f9f7;
+  --surface: #fcfcfb;
+  --raised: #ffffff;
+  --line: rgba(11, 11, 11, 0.1);
+  --ink: #0b0b0b;
+  --ink-2: #52514e;
+  --ink-3: #6f6e69;
+  --grid: #e1e0d9;
+  --accent: #2a78d6;
+  --scrollbar: #c3c2b7;
+  --cat-1: #2a78d6;
+  --cat-2: #eb6834;
+  --cat-3: #1baf7a;
+  --cat-4: #eda100;
+  --cat-5: #e87ba4;
+  --cat-6: #008300;
+  --cat-7: #6250d6;
+  --cat-8: #e34948;
+  --cat-9: #898781;
+  --age-1: #86b6ef;
+  --age-2: #599be8;
+  --age-3: #307edc;
+  --age-4: #2164b7;
+  --age-5: #164c91;
+  --age-6: #0d366b;
+  --seq: #2a78d6;
+  --grew: #e34948;
+  --shrank: #2a78d6;
+  --centre-line: #c3c2b7;
+  --space-hidden: #a3a29b;
+  --space-free: #e1e0d9;
+  --files-here: #a3a29b;
+  --dot-other: #898781;
+  --guide-line: #a3a29b;
+  --axis-line: #c3c2b7;
+  --heat-empty: #f0efec;
+  --heat-full: #184f95;
+  --heat-ink-full: #ffffff;
+  --meter-track: #d3e3f7;
+  --warn: #eb6834;
+  --danger: #c4302f;
+  --danger-soft: #c4302f;
+  --tip-bg: #ffffff;
+  --menu-bg: #ffffff;
+  --menu-sep: #e8e7e2;
+  --menu-hover: #efeeea;
+  --row-selected: #e5edf8;
+  --skel-hi: #efeeea;
+  --shadow-tip: 0 0 0 1px rgba(11, 11, 11, 0.08), 0 8px 24px rgb(20 20 10 / 0.12);
+  --shadow-menu: 0 0 0 1px rgba(11, 11, 11, 0.08), 0 12px 32px rgb(20 20 10 / 0.16);
+  --figure-hi: #232322;
+  --figure-edge: #a3a29b;
+  --figure-mid: #c3c2b7;
+  --figure-lo: #e1e0d9;
+  --figure-lo-deep: #e1e0d9;
+}
+
+/* Theme-independent tokens. */
+:root {
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --radius: 12px;
@@ -44,7 +233,7 @@ body {
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: #3a3a37 transparent;
+  scrollbar-color: var(--scrollbar) transparent;
 }
 
 :where(button, a, select, summary, [tabindex]):focus-visible {
@@ -207,7 +396,7 @@ h2 {
 .meter {
   height: 4px;
   border-radius: 2px;
-  background: #1d3352;
+  background: var(--meter-track);
   overflow: hidden;
 }
 
@@ -219,7 +408,7 @@ h2 {
 }
 
 .meter.warn > i {
-  background: #ec835a;
+  background: var(--warn);
 }
 
 .rail-foot {
@@ -482,13 +671,13 @@ kbd {
   position: fixed;
   z-index: 50;
   pointer-events: none;
-  background: #2a2a28;
+  background: var(--tip-bg);
   color: var(--ink);
   border-radius: 8px;
   padding: 8px 10px;
   font-size: 12px;
   line-height: 1.5;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  box-shadow: var(--shadow-tip);
   max-width: 320px;
   font-variant-numeric: tabular-nums;
   animation: tip-in 125ms var(--ease-out);
@@ -644,7 +833,7 @@ svg .grid-line {
 }
 
 .row[aria-selected="true"] {
-  background: #23272e;
+  background: var(--row-selected);
 }
 
 .row .rank {
@@ -894,10 +1083,10 @@ svg .grid-line {
   max-width: 100%;
   margin: 0 auto;
   --hairline-plate: var(--bg);
-  --hairline-hi: #f0efec;
-  --hairline-edge: #a1a1aa;
-  --hairline-mid: #52525b;
-  --hairline-lo: #27272a;
+  --hairline-hi: var(--figure-hi);
+  --hairline-edge: var(--figure-edge);
+  --hairline-mid: var(--figure-mid);
+  --hairline-lo: var(--figure-lo-deep);
 }
 
 .drive-cards {
@@ -986,7 +1175,7 @@ svg .grid-line {
 }
 
 .error-line {
-  color: #e66767;
+  color: var(--danger);
   font-size: 13px;
 }
 
@@ -1078,7 +1267,7 @@ svg .grid-line {
 
 .skel {
   border-radius: 8px;
-  background: linear-gradient(90deg, var(--raised), #262624, var(--raised));
+  background: linear-gradient(90deg, var(--raised), var(--skel-hi), var(--raised));
   background-size: 200% 100%;
   animation: shimmer 1.2s linear infinite;
 }
@@ -1089,10 +1278,10 @@ svg .grid-line {
   margin: 0 auto;
   flex: none;
   --hairline-plate: var(--surface);
-  --hairline-hi: #f0efec;
-  --hairline-edge: #a1a1aa;
-  --hairline-mid: #52525b;
-  --hairline-lo: #2e2e2b;
+  --hairline-hi: var(--figure-hi);
+  --hairline-edge: var(--figure-edge);
+  --hairline-mid: var(--figure-mid);
+  --hairline-lo: var(--figure-lo);
 }
 
 .icon-btn {
@@ -1341,8 +1530,8 @@ svg .grid-line {
   max-width: 320px;
   padding: 6px;
   border-radius: 10px;
-  background: #262624;
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+  background: var(--menu-bg);
+  box-shadow: var(--shadow-menu);
   animation: ctx-in 150ms var(--ease-out);
   overscroll-behavior: contain;
 }
@@ -1372,7 +1561,7 @@ svg .grid-line {
 .ctx-sep {
   height: 1px;
   margin: 4px 6px;
-  background: #34342f;
+  background: var(--menu-sep);
 }
 
 .ctx-item {
@@ -1388,13 +1577,13 @@ svg .grid-line {
 
 .ctx-item:hover,
 .ctx-item:focus-visible {
-  background: #33332f;
+  background: var(--menu-hover);
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
 .ctx-item.danger {
-  color: #ec8a8a;
+  color: var(--danger-soft);
 }
 
 /* ───────── Customize ───────── */
@@ -1437,8 +1626,8 @@ svg .grid-line {
   max-width: min(520px, calc(100vw - 32px));
   padding: 10px 16px;
   border-radius: 10px;
-  background: #2a2a28;
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.4);
+  background: var(--tip-bg);
+  box-shadow: var(--shadow-menu);
   font-size: 13px;
   overflow-wrap: anywhere;
   animation: toast-in 200ms var(--ease-out);

@@ -24,6 +24,9 @@ asset_id() { gh api --paginate "repos/$REPO/releases/$ID/assets" | jq -r --arg n
 AID=$(asset_id "$NAME")
 [ -n "$AID" ] || { echo "No $NAME on $TAG"; exit 1; }
 
+# The tauri CLI that signs the repacked AppImage, pinned to the version the app is built with.
+CLI_VERSION=$(jq -r '.packages["node_modules/@tauri-apps/cli"].version' package-lock.json)
+
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 cd "$WORK"
@@ -66,3 +69,19 @@ upload() {
 }
 upload "$NAME"
 upload "$NAME.zsync"
+
+# Repacking changed the AppImage, so the signature tauri-action made no longer matches
+# and Superblock's built-in updater would refuse it. Sign the new file with the same key
+# and put the new signature in the .sig file and in latest.json.
+if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+  echo "::warning::TAURI_SIGNING_PRIVATE_KEY is not set: the AppImage can't update itself from this release"
+  exit 0
+fi
+npx --yes "@tauri-apps/cli@$CLI_VERSION" signer sign "$NAME" > /dev/null
+upload "$NAME.sig"
+LATEST=$(asset_id latest.json)
+[ -n "$LATEST" ] || { echo "No latest.json on $TAG"; exit 1; }
+gh api -H "Accept: application/octet-stream" "repos/$REPO/releases/assets/$LATEST" > latest.in.json
+jq --arg name "$NAME" --arg sig "$(cat "$NAME.sig")" \
+  '(.platforms[] | select(.url | endswith("/" + $name)) | .signature) |= $sig' latest.in.json > latest.json
+upload latest.json

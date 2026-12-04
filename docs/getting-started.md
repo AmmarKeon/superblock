@@ -55,9 +55,17 @@ From there:
 
 ## Update
 
-Download and run the newer installer. It replaces the old version and keeps your settings and scan history. The app never checks for updates on its own, because it never connects to the internet ([Privacy](privacy.md)).
+Superblock updates itself. At startup, at most once a day, it asks GitHub whether there's a newer version. When there is, a banner at the top of the window says *"Superblock 1.2.0 is ready to install"*:
 
-On Linux, the AppImage carries update information, so [AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate) or Gear Lever can update it in place, downloading only the parts that changed. Those are separate tools you run; Superblock itself still never connects.
+- **Restart and update** downloads it, installs it and restarts Superblock on the new version. Your settings, scan history and the tab you were on stay. A running scan is cancelled first, after you confirm.
+- **What's new** shows the release notes.
+- **Later** hides the banner until the next time you open Superblock.
+
+Every update is signed, and Superblock refuses one that isn't signed by the project's key. If a download fails, nothing is installed and the version you have keeps running.
+
+To check right away, press <kbd>Ctrl</kbd>+<kbd>K</kbd> and choose **Check for updates**, or use the button in **Settings › Updates**. To stop the automatic check, turn off **Check for updates automatically** there. What the check sends is in [Privacy](privacy.md#updates).
+
+**Linux `.deb` and `.rpm`:** your package manager owns those files, so Superblock can't replace them. The banner says *"Superblock 1.2.0 is available"* with **Download**, which opens the release page; install the new package the way you installed the first one. The AppImage updates itself like the other systems. It also carries update information, so [AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate) or Gear Lever can update it in place too.
 
 ## Uninstall
 

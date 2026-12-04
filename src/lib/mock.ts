@@ -2,7 +2,8 @@
 // By default it serves made-up demo data (lib/demo.ts). Add ?fixture to the URL to use
 // public/fixture.json from your own scan instead:
 //   cargo run --release -p superblock-core --example bench -- C:\ --dump ../public/fixture.json
-import type { CachedScan, Detail, Drive, Growth, Progress, Query, Summary, TopResult } from "./api";
+import type { CachedScan, Detail, Drive, Growth, Progress, Query, SourceFile, SourceKind, SourceList, SourcePass, SourceStat, Summary, TopResult } from "./api";
+import type { FoundUpdate } from "./updater";
 import { targetKey } from "./ui";
 import { DEMO_DRIVES, demoDetail, demoGrowth, demoSummary, demoTop } from "./demo";
 
@@ -33,6 +34,38 @@ const scanned = new Map<string, CachedScan>();
 const counts = new Map<string, number>();
 let current: string | null = null;
 let busy = false;
+
+// Made-up download sources: each folder with files of its own "has" the same mix of sites.
+const SITES: [string, SourceKind, number, string[]][] = [
+  ["steamcontent.com", "site", 0.34, ["steamcdn-a.akamaihd.net"]],
+  ["google.com", "site", 0.21, ["drive.google.com", "dl.google.com"]],
+  ["github.com", "site", 0.14, ["github.com", "objects.githubusercontent.com"]],
+  ["mozilla.org", "site", 0.06, ["download.mozilla.org"]],
+  ["Safari", "app", 0.04, []],
+];
+const sourceRead = new Set<number>();
+let sourcePass: SourcePass = "none";
+let sourceCancel = false;
+const sourceOwn = async (id: number) => (await demoDetail(id)).folder;
+async function sourceList(within: number | undefined, limit: number): Promise<SourceList> {
+  const f = await sourceOwn(within ?? 0);
+  // Whole-scan pass: a few percent of the scan came from somewhere; on demand: a share of the folder's own files.
+  const read = sourcePass === "done" || within == null ? sourcePass === "done" : sourceRead.has(within);
+  const base = sourcePass === "done" ? f.size * 0.03 : read ? f.own_size * 0.4 : 0;
+  const rows: SourceStat[] = base
+    ? SITES.map(([domain, kind, share, hosts]) => ({ domain, kind, bytes: Math.round(base * share), files: Math.max(1, Math.round((base * share) / 90e6)), hosts, folders: sourcePass === "done" ? 6 : 1 }))
+    : [];
+  return {
+    rows: rows.slice(0, limit),
+    matched: rows.length,
+    checked_files: base ? f.own_files : 0,
+    unknown_files: base ? Math.round(f.own_files * 0.6) : 0,
+    unknown_bytes: base ? Math.round(f.own_size * 0.5) : 0,
+    folders_read: base ? (sourcePass === "done" ? 40 : 1) : 0,
+    capped: false,
+    pass: sourcePass,
+  };
+}
 
 export const mockApi = {
   drives: async (): Promise<Drive[]> => {
@@ -110,4 +143,77 @@ export const mockApi = {
     if (!current || (counts.get(current) ?? 0) < 2) return null;
     return demoGrowth();
   },
+  sourcesForFolder: async (id: number): Promise<SourceList> => {
+    sourceRead.add(id);
+    return sourceList(id, 8);
+  },
+  startSourceScan: async () => {
+    if (sourcePass === "running") throw new Error("Already finding download sources");
+    sourcePass = "running";
+    sourceCancel = false;
+    const total = 400;
+    for (let i = 1; i <= 10; i++) {
+      if (!document.hidden) await new Promise((r) => setTimeout(r, 200));
+      if (sourceCancel) break;
+      emit("source-progress", { folders_done: (total * i) / 10, folders_total: total, files_checked: i * 9000, found: i * 700, elapsed_ms: i * 200, cancelled: false });
+    }
+    sourcePass = sourceCancel ? "cancelled" : "done";
+    emit("source-done", { folders_done: total, folders_total: total, files_checked: 90000, found: 7000, elapsed_ms: 2000, cancelled: sourceCancel });
+  },
+  cancelSourceScan: async () => {
+    sourceCancel = true;
+  },
+  clearSources: async () => {
+    sourceCancel = true;
+    sourceRead.clear();
+    sourcePass = "none";
+  },
+  sources: async (within?: number, limit?: number): Promise<SourceList> => sourceList(within, limit ?? 500),
+  sourceFiles: async (domain: string, _kind: SourceKind, within?: number, limit?: number): Promise<SourceFile[]> => {
+    const site = SITES.find((s) => s[0] === domain);
+    const list = await sourceList(within, 500);
+    const stat = list.rows.find((r) => r.domain === domain);
+    if (!site || !stat) return [];
+    const n = Math.min(stat.files, limit ?? 500, 12);
+    const exts = ["zip", "exe", "iso", "pdf", "msi", "dmg"];
+    return Array.from({ length: n }, (_, i) => ({
+      folder: within ?? 0,
+      folder_path: "C:\\Users\\you\\Downloads",
+      name: `${domain.split(".")[0]}-download-${i + 1}.${exts[i % exts.length]}`,
+      size: Math.round((stat.bytes / n) * (1.4 - i / n)),
+      mtime: Math.floor(Date.now() / 1000) - (i + 1) * 9 * 86400,
+      host: site[3][i % Math.max(1, site[3].length)] ?? "",
+      address: site[3].length ? `https://${site[3][0]}/file` : null,
+    }));
+  },
+  sourceAddress: async (_folder: number, name: string): Promise<string | null> => `https://example.com/downloads/${name}`,
 };
+
+// The updater. By default the demo is up to date. Add ?update=1 to the URL to see the
+// "ready to install" banner, ?update=deb for the Linux .deb/.rpm Download banner,
+// ?update=fail for a failed download, or ?update=offline for "Couldn't reach GitHub".
+const updateMode = typeof location !== "undefined" ? new URLSearchParams(location.search).get("update") : null;
+
+export async function mockFindUpdate(): Promise<FoundUpdate | null> {
+  await new Promise((r) => setTimeout(r, 600));
+  if (updateMode === "offline") throw new Error("error sending request: no network connection");
+  if (!updateMode) return null;
+  return {
+    version: "1.2.0",
+    notes:
+      "Faster scans of network drives.\n\n- Duplicates: a new tab that finds files with the same size and name\n- Light theme\n- Fixes the Growth tab after a drive is renamed",
+    downloadAndInstall: async (onProgress) => {
+      const total = 9.4 * 1024 * 1024;
+      for (let i = 1; i <= 20; i++) {
+        await new Promise((r) => setTimeout(r, 120));
+        if (updateMode === "fail" && i === 12) throw new Error("the signature doesn't match the download");
+        onProgress((total * i) / 20, total);
+      }
+    },
+  };
+}
+
+export const mockCanSelfUpdate = () => updateMode !== "deb";
+
+/** The browser can't install anything: reload, like the app restarting. */
+export const mockRelaunch = () => setTimeout(() => location.reload(), 800);

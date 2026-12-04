@@ -1,3 +1,4 @@
+use superblock_core::sources as dl;
 use superblock_core::{fsys, history, query, scan};
 
 use parking_lot::{Mutex, RwLock};
@@ -12,6 +13,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 struct Cached {
     scan: scan::Scan,
     growth: Option<history::Growth>,
+    /// Download sources read this session (issue #7), filled on demand. Memory only.
+    sources: Arc<Mutex<dl::Index>>,
 }
 
 /// Every scan made since the app started, by scan target, so going back to a target
@@ -24,6 +27,8 @@ struct AppState {
     current: RwLock<Option<String>>,
     progress: Mutex<Option<Arc<scan::Progress>>>,
     busy: AtomicBool,
+    /// The running whole-scan download-source pass, if any.
+    source_pass: Mutex<Option<Arc<dl::PassProgress>>>,
 }
 
 /// A target scanned this session, for the sidebar.
@@ -127,7 +132,7 @@ fn start_scan(app: AppHandle, state: State<'_, AppState>, key: String, roots: Ve
         let growth = app.path().app_data_dir().map(|dir| history::record(&dir, &result)).ok();
         let summary = query::summary(&result);
         // A rescan replaces the earlier result for the same target.
-        state.scans.write().insert(key.clone(), Cached { scan: result, growth });
+        state.scans.write().insert(key.clone(), Cached { scan: result, growth, sources: Default::default() });
         *state.current.write() = Some(key);
         let _ = app.emit("scan-done", summary);
     });
@@ -275,21 +280,24 @@ async fn trash_folder(app: AppHandle, id: u32) -> Result<query::Summary, String>
     // Other targets that overlap the folder (All drives, its drive, a folder inside it)
     // still count it. Forget them, so opening one asks to scan instead of showing stale data.
     scans.retain(|k, c| k == &key || !c.scan.roots.iter().any(|r| overlaps(r, &path)));
-    let s = &mut scans.get_mut(&key).ok_or("No scan yet")?.scan;
+    let c = scans.get_mut(&key).ok_or("No scan yet")?;
+    let s = &mut c.scan;
     // A rescan can finish while the folder is being walked and moved; if the tree
     // was replaced, this id no longer means this folder and the new scan is
     // already right.
     if (id as usize) < s.nodes.len() && !s.nodes[id as usize].removed && s.path_of(id) == path {
+        let span = s.nodes[id as usize].span;
         s.remove(id);
+        c.sources.lock().remove_subtree(id, span);
         // If the folder changed size since the scan, the fresh tally is not what
         // the scan counted; leave the totals alone rather than skew them.
         if let Some(on_disk) = tally.nodes.first().map(|n| n.size) {
             if scan::Scan::comparable_tally(scanned, on_disk) {
-                s.subtract_trashed(&tally);
+                c.scan.subtract_trashed(&tally);
             }
         }
     }
-    Ok(query::summary(s))
+    Ok(query::summary(&c.scan))
 }
 
 /// True when one path contains the other (or they are the same).
@@ -303,11 +311,159 @@ fn overlaps(root: &str, path: &str) -> bool {
     inside(&a, &b) || inside(&b, &a)
 }
 
+// ---------------------------------------------------------------------------
+// Download sources (issue #7). Off until the user turns it on in Settings; the front end
+// only calls these then. Everything stays in memory, attached to the current scan.
+// ---------------------------------------------------------------------------
+
+/// The current scan and its download-source index.
+fn with_sources<T>(state: &State<'_, AppState>, f: impl FnOnce(&scan::Scan, &Arc<Mutex<dl::Index>>) -> T) -> Result<T, String> {
+    let key = state.current.read().clone().ok_or("No scan yet")?;
+    state.scans.read().get(&key).map(|c| f(&c.scan, &c.sources)).ok_or_else(|| "No scan yet".to_string())
+}
+
+/// Reads the download sources of the files directly in one folder (at most 5,000) on a
+/// background thread, then returns everything known inside that folder.
+#[tauri::command]
+async fn sources_for_folder(app: AppHandle, id: u32) -> Result<dl::SourceList, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let (path, index) = with_sources(&state, |s, ix| {
+            let ok = (id as usize) < s.nodes.len() && !s.nodes[id as usize].removed && !(id == 0 && s.is_multi());
+            (ok.then(|| s.path_of(id)), ix.clone())
+        })?;
+        if let Some(path) = path {
+            if !index.lock().folders.contains_key(&id) {
+                // Read without holding any lock: other queries keep answering meanwhile.
+                let read = dl::read_folder(&fsys::Devices::new(), &path, dl::FOLDER_CAP, &AtomicBool::new(false));
+                index.lock().folders.insert(id, read);
+            }
+        }
+        with_sources(&state, |s, ix| dl::sources(s, &ix.lock(), Some(id), 8))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[derive(Serialize, Clone)]
+struct SourceProgress {
+    folders_done: u64,
+    folders_total: u64,
+    files_checked: u64,
+    found: u64,
+    elapsed_ms: u64,
+    cancelled: bool,
+}
+
+fn source_snapshot(p: &dl::PassProgress, started: Instant) -> SourceProgress {
+    SourceProgress {
+        folders_done: p.folders_done.load(Relaxed),
+        folders_total: p.folders_total.load(Relaxed),
+        files_checked: p.files_checked.load(Relaxed),
+        found: p.found.load(Relaxed),
+        elapsed_ms: started.elapsed().as_millis() as u64,
+        cancelled: p.cancel.load(Relaxed),
+    }
+}
+
+/// The opt-in pass over the whole current scan, skipping system folders. Emits
+/// `source-progress` every 150 ms and `source-done` at the end (`cancelled` set when stopped).
+#[tauri::command]
+fn start_source_scan(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    let mut slot = state.source_pass.lock();
+    if slot.is_some() {
+        return Err("Already finding download sources".into());
+    }
+    let index = with_sources(&state, |_, ix| ix.clone())?;
+    let progress = Arc::new(dl::PassProgress::default());
+    *slot = Some(progress.clone());
+    drop(slot);
+    index.lock().pass = dl::PassState::Running;
+    std::thread::spawn(move || {
+        let started = Instant::now();
+        let state = app.state::<AppState>();
+        // The folder list is built under the read lock, which is then let go: reading
+        // files takes a while and must not hold up scans or other queries.
+        let folders = with_sources(&state, |s, ix| dl::pass_folders(s, &ix.lock())).unwrap_or_default();
+        let done = Arc::new(AtomicBool::new(false));
+        let ticker = {
+            let (app, progress, done) = (app.clone(), progress.clone(), done.clone());
+            std::thread::spawn(move || {
+                while !done.load(Relaxed) {
+                    let _ = app.emit("source-progress", source_snapshot(&progress, started));
+                    std::thread::sleep(Duration::from_millis(150));
+                }
+            })
+        };
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| dl::run_pass(&folders, &progress, &index)));
+        done.store(true, Relaxed);
+        let _ = ticker.join();
+        let cancelled = result.is_err() || progress.cancel.load(Relaxed);
+        if result.is_err() {
+            progress.cancel.store(true, Relaxed);
+        }
+        index.lock().pass = if cancelled { dl::PassState::Cancelled } else { dl::PassState::Done };
+        let _ = app.emit("source-done", source_snapshot(&progress, started));
+        let mut slot = state.source_pass.lock();
+        if slot.as_ref().is_some_and(|p| Arc::ptr_eq(p, &progress)) {
+            *slot = None;
+        }
+    });
+    Ok(())
+}
+
+#[tauri::command]
+fn cancel_source_scan(state: State<'_, AppState>) {
+    if let Some(p) = state.source_pass.lock().as_ref() {
+        p.cancel.store(true, Relaxed);
+    }
+}
+
+/// Turning the setting off: stops the pass and forgets every source read this session.
+#[tauri::command]
+fn clear_sources(state: State<'_, AppState>) {
+    if let Some(p) = state.source_pass.lock().take() {
+        p.cancel.store(true, Relaxed);
+    }
+    for c in state.scans.read().values() {
+        *c.sources.lock() = dl::Index::default();
+    }
+}
+
+/// Every download source read inside `within` (the whole scan when absent), biggest first.
+#[tauri::command]
+fn sources(state: State<'_, AppState>, within: Option<u32>, limit: Option<usize>) -> Result<dl::SourceList, String> {
+    with_sources(&state, |s, ix| dl::sources(s, &ix.lock(), within, limit.unwrap_or(500)))
+}
+
+/// The files from one download source inside `within`, biggest first.
+#[tauri::command]
+fn source_files(state: State<'_, AppState>, domain: String, kind: dl::Kind, within: Option<u32>, limit: Option<usize>) -> Result<Vec<dl::SourceFile>, String> {
+    with_sources(&state, |s, ix| dl::source_files(s, &ix.lock(), &domain, kind, within, limit.unwrap_or(500)))
+}
+
+/// The full recorded address of one file. Only called when the user copies it.
+#[tauri::command]
+fn source_address(state: State<'_, AppState>, folder: u32, name: String) -> Result<Option<String>, String> {
+    with_sources(&state, |_, ix| dl::source_address(&ix.lock(), folder, &name))
+}
+
+/// Whether the updater can replace this copy in place. On Linux only the AppImage can
+/// (it sets APPIMAGE); .deb and .rpm installs belong to the package manager, so the
+/// banner offers the release page instead.
+#[tauri::command]
+fn can_self_update() -> bool {
+    !cfg!(target_os = "linux") || std::env::var_os("APPIMAGE").is_some()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        // The updater is the only part of Superblock that uses the network (issue #11).
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             list_drives,
@@ -319,7 +475,15 @@ pub fn run() {
             get_growth,
             trash_folder,
             open_scan,
-            cached_scans
+            cached_scans,
+            sources_for_folder,
+            start_source_scan,
+            cancel_source_scan,
+            clear_sources,
+            sources,
+            source_files,
+            source_address,
+            can_self_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

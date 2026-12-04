@@ -16,6 +16,16 @@ Even if code tried to reach a server, the window would block the request.
 
 The scanner reads only names, sizes, times and attributes. It never opens or reads the contents of your files.
 
+### Download sources
+
+If you turn on **Find where downloads came from** in Settings, Superblock reads one more thing for the files it looks at: the note your system keeps on a downloaded file about the site it came from. It is metadata, not the file's contents, but it can show which sites you visit, so it is off until you turn it on.
+
+- **Windows**: the `Zone.Identifier` stream of the file, at most 4 KB, read-only (`HostUrl`, `ReferrerUrl`, `ZoneId`).
+- **macOS**: the `kMDItemWhereFroms` attribute, and if there is none, the app named in `com.apple.quarantine`.
+- **Linux**: the `user.xdg.origin.url` and `user.xdg.referrer.url` attributes.
+
+It only reads the files in a folder you open in the details panel, or the whole scan when you ask. The results stay in memory, are never written to history, settings or logs, and are forgotten when you turn the setting off or move the folder to the Recycle Bin or Trash. Lists show the site only. The full address is copied only when you pick **Copy download address**. Nothing is sent anywhere.
+
 Scan results live only in the app's memory. Nothing is written to a temporary folder or cache while scanning, and closing the app frees everything. The only scan data saved to disk is the Growth history below.
 
 ## What is stored, and where
@@ -46,9 +56,23 @@ Saved in the app's local storage, inside its web view data folder (on Windows, `
 | `exclude:<target>` | Skip list per target |
 | `last-scan:<target>` | Last scan time, duration, files and size per target |
 
+| `update-auto` | Whether **Check for updates automatically** is on |
+| `update-last-check` | When the last update check succeeded |
+
 ### Clearing everything
 
 Uninstall, then delete the `app.superblock.desktop` folders listed above.
+
+## Updates
+
+The updater is the one part of Superblock that uses the network, and it's separate from everything above: the scanner, your files and your scan data still never leave your computer.
+
+- **What it contacts:** GitHub, for Superblock's release page (`github.com/AmmarKeon/superblock/releases`). It downloads a small `latest.json` that names the newest version, and the new version itself only when you click **Restart and update**.
+- **What GitHub sees:** your IP address and the version of Superblock asking, like any download from GitHub. Nothing about your files, folders, scans or settings is sent.
+- **When:** at startup, at most once a day, and whenever you choose **Check for updates**.
+- **The switch:** **Settings › Updates › Check for updates automatically**. Turned off, Superblock never checks on its own; **Check for updates** still works when you click it.
+
+The request is made by the app's native side, not by the window, so the content security policy above stays exactly as it is.
 
 ## What the installer does
 
@@ -64,6 +88,7 @@ On Windows, the installer copies the app, adds Start menu and desktop shortcuts,
 | Move to Recycle Bin / Trash | **Move to Recycle Bin…**, only after you confirm |
 | Clipboard write | **Copy path**, **Copy name** |
 | Its own data folder | History |
+| Restart itself | Relaunching after an update you chose to install |
 
 It never deletes anything permanently and never changes files. The app itself never asks for admin rights; only the Windows installer does, and only if you install for all users.
 
