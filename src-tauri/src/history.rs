@@ -3,6 +3,7 @@
 //! Layout: `<app data>/snapshots/<root key>/index.json` (one line per scan) and
 //! `<root key>/<unix secs>.json` (folder path → bytes, folders ≥ 1 MiB only).
 
+use crate::fsys::SEP;
 use crate::scan::Scan;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -72,17 +73,22 @@ fn folder_sizes(scan: &Scan) -> Vec<(String, u64)> {
 }
 
 /// The containing folder of a path written by `Scan::path_of`, which joins with
-/// the platform separator. Both separators are accepted so a snapshot written on
-/// one platform (or a path that kept a Windows separator on unix) still nests.
+/// the platform separator `crate::fsys::SEP`.
+///
+/// Only `SEP` splits: on unix `\` and `:` are ordinary filename characters, so
+/// treating them as separators would invent folders that do not exist.
 fn parent_of(path: &str) -> Option<String> {
-    let trimmed = path.trim_end_matches(['\\', '/']);
-    let cut = trimmed.rfind(['\\', '/'])?;
-    let mut p = trimmed[..cut].to_string();
+    let path = path.trim_end_matches(SEP);
+    let cut = path.rfind(SEP)?;
+    let mut p = path[..cut].to_string();
+    #[cfg(windows)]
     if p.ends_with(':') {
-        p.push('\\');
-    } else if p.is_empty() {
-        // "/" trimmed to "" cut at 0: the parent of a top-level unix folder is the root.
-        p.push('/');
+        // "C:" is a drive root: its children belong under "C:\".
+        p.push(SEP);
+    }
+    if p.is_empty() {
+        // "/" trimmed to "": the parent of a top-level unix folder is the root.
+        p.push(SEP);
     }
     Some(p)
 }
@@ -200,10 +206,10 @@ mod tests {
     /// something to suppress. `size` is the same for the whole chain: the growth
     /// all happens at the deepest folder.
     fn chain_scan(root_name: &str, size: u64, at: i64) -> Scan {
-        let node = |name: &str, parent: u32, size: u64| Node {
+        let node = |name: &str, parent: u32, depth: u16, size: u64| Node {
             name: name.to_string(),
             parent,
-            depth: if parent == u32::MAX { 0 } else { 1 },
+            depth,
             size,
             ..Default::default()
         };
@@ -211,7 +217,7 @@ mod tests {
             roots: vec![root_name.to_string()],
             root: root_name.to_string(),
             excluded: Vec::new(),
-            nodes: vec![node(root_name, u32::MAX, size), node("a", 0, size), node("b", 1, size)],
+            nodes: vec![node(root_name, u32::MAX, 0, size), node("a", 0, 1, size), node("b", 1, 2, size)],
             exts: HashMap::new(),
             months: vec![0; crate::scan::MONTHS],
             months_older: 0,
@@ -234,6 +240,11 @@ mod tests {
     /// The bug this pins: `parent_of` only knew `\`, so on macOS and Linux no
     /// parent ever matched and every ancestor of a growing folder was reported
     /// as its own change — inflating the "Added" figure by the whole chain.
+    ///
+    /// Unix only: the scan is rooted at "/", and `path_of` joins with `SEP`, so
+    /// on Windows the same fixture would produce `/\a\b`; the `#[cfg(windows)]`
+    /// twin below covers that platform.
+    #[cfg(unix)]
     #[test]
     fn growth_attributes_an_increase_to_the_deepest_folder() {
         let base = scratch("grow");
@@ -249,17 +260,27 @@ mod tests {
         let _ = fs::remove_dir_all(&base);
     }
 
+    #[cfg(unix)]
     #[test]
     fn parent_of_nests_platform_paths() {
         assert_eq!(parent_of("/home/u/big").as_deref(), Some("/home/u"));
         assert_eq!(parent_of("/home").as_deref(), Some("/"));
-        assert_eq!(parent_of("/"), None);
+        assert_eq!(parent_of("/").as_deref(), None);
+        // ':' and '\' are ordinary characters in a unix filename, not separators.
+        assert_eq!(parent_of("/mnt/backup:/x").as_deref(), Some("/mnt/backup:"));
+        assert_eq!(parent_of(r"/data/a\b").as_deref(), Some("/data"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn parent_of_nests_windows_paths() {
         assert_eq!(parent_of(r"C:\Users\big").as_deref(), Some(r"C:\Users"));
         assert_eq!(parent_of(r"C:\Users").as_deref(), Some(r"C:\"));
-        assert_eq!(parent_of(r"C:\"), None);
+        assert_eq!(parent_of(r"C:\").as_deref(), None);
     }
 
     /// The path a scan gives a folder, using the platform separator.
+    #[cfg(unix)]
     fn scan_path(root: &str, parts: &[&str]) -> String {
         let mut s = root.trim_end_matches('/').to_string();
         for p in parts {
