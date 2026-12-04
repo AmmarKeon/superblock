@@ -79,5 +79,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash scripts/release-names.sh "${{ github.repository }}" "$TAG"
-      - run: sudo apt-get update && sudo apt-get install -y zsync
+      - run: sudo apt-get update && sudo apt-get install -y zsync jq
       - run: bash scripts/appimage-update.sh "${{ github.repository }}" "$TAG"

@@ -7,6 +7,7 @@ import type { Drive } from "../lib/api";
 import { inTauri } from "../lib/api";
 import { ago, bytes, duration, int, pct } from "../lib/format";
 import { usePref } from "../lib/prefs";
+import { targetKey } from "../lib/ui";
 import { XIcon, PlusIcon } from "../lib/icons";
 import { Art } from "./Art";
 
@@ -14,8 +15,9 @@ export type ScanTarget = { key: string; roots: string[]; title: string };
 export type LastScan = { at: number; ms: number; files: number; total: number };
 
 /** Exclusions are saved per target, so "All drives" and "C:" each remember their own. */
-export const excludeKey = (key: string) => `exclude:${key.toLowerCase()}`;
-export const lastScanKey = (key: string) => `last-scan:${key.toLowerCase()}`;
+export { targetKey };
+export const excludeKey = (key: string) => `exclude:${targetKey(key)}`;
+export const lastScanKey = (key: string) => `last-scan:${targetKey(key)}`;
 
 export function ScanDialog({
   target,

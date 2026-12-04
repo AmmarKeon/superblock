@@ -112,10 +112,10 @@ Right-click any folder anywhere (rows, bars, chart labels, the details panel, th
 <kbd>Ctrl</kbd>+<kbd>K</kbd> (<kbd>⌘</kbd>+<kbd>K</kbd>) opens a searchable menu:
 
 - **Go to**: each tab, with its number key (after a scan).
-- **Scan**: **Rescan**, **Scan all drives**, **Scan C: …** for each drive, **Scan a folder…**. A target already scanned this session reads **Rescan all drives** or **Rescan C: …**.
+- **Scan**: **Rescan** (same skip list, no prompt), **Scan all drives**, **Scan C: …** for each drive, **Scan a folder…**. A target already scanned this session reads **Open all drives** or **Open C: …** and opens its results instantly, like clicking it in the sidebar.
 - **Folders**: type two or more letters to find folders by name across the whole scan, with size and path. Picking one opens the Folders tab inside that folder.
 
-Drive commands always open the scan prompt, even for a target scanned this session, so they are the way to rescan a target with a different skip list.
+Drive commands follow the sidebar rule: a target scanned this session opens instantly, anything else asks first. **Rescan** (or <kbd>R</kbd>) reuses the current skip list without asking. To change the list, click the *N skipped* note in the header, or right-click any folder and choose **Skip in future scans**.
 
 ## Toasts
 
