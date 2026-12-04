@@ -308,10 +308,15 @@ fn absorb(node: &mut Node, kids: &[Tree]) {
 
 pub const ALL_DRIVES: &str = "All drives";
 
-/// Walks `roots`. `now` is the instant every age and month bucket is measured
-/// from, passed in rather than read here so a second walk of an already-scanned
-/// folder can be bucketed against the scan's own `scanned_at`.
-pub fn run(roots: &[String], exclude: &[String], progress: &Progress, now: i64) -> Scan {
+/// Walks `roots`, measuring every age and month bucket from now.
+pub fn run(roots: &[String], exclude: &[String], progress: &Progress) -> Scan {
+    run_at(roots, exclude, progress, now_unix())
+}
+
+/// `run` with an explicit `now`: the instant every age and month bucket is
+/// measured from. A second walk of an already-scanned folder (the trash tally)
+/// passes the scan's own `scanned_at`, so its buckets line up with the scan's.
+pub fn run_at(roots: &[String], exclude: &[String], progress: &Progress, now: i64) -> Scan {
     let started = std::time::Instant::now();
     let (y, m) = civil(now.div_euclid(86_400));
     let ctx = Ctx {
@@ -485,13 +490,13 @@ impl Scan {
     }
 
     /// A tally is only subtracted when the folder still matches what was scanned
-    /// to within 2%. The subtraction only makes sense when the folder holds the
+    /// to within 5%. The subtraction only makes sense when the folder holds the
     /// bytes the scan counted: a folder that changed since then would subtract
     /// more than the scan added and skew the totals of folders it has nothing to
     /// do with, so the caller skips the subtraction instead and the folder keeps
     /// its stale contribution until the next scan.
     pub fn comparable_tally(scanned: u64, on_disk: u64) -> bool {
-        scanned == 0 || scanned.abs_diff(on_disk) * 50 <= scanned
+        scanned == 0 || scanned.abs_diff(on_disk) * 20 <= scanned
     }
 }
 
@@ -554,9 +559,10 @@ mod tests {
     #[test]
     fn comparable_tally_gives_up_when_the_folder_moved_on() {
         assert!(Scan::comparable_tally(1000, 1000));
-        assert!(Scan::comparable_tally(1000, 1020), "2% is still the same folder");
-        assert!(Scan::comparable_tally(1000, 980));
-        assert!(!Scan::comparable_tally(1000, 1021));
+        assert!(Scan::comparable_tally(1000, 1050), "5% is still the same folder");
+        assert!(Scan::comparable_tally(1000, 950));
+        assert!(!Scan::comparable_tally(1000, 1051));
+        assert!(!Scan::comparable_tally(1000, 949));
         assert!(!Scan::comparable_tally(1000, 1100));
         assert!(!Scan::comparable_tally(1000, 500));
         assert!(Scan::comparable_tally(0, 500), "an empty folder has nothing to skew");

@@ -108,7 +108,7 @@ fn start_scan(app: AppHandle, state: State<'_, AppState>, key: String, roots: Ve
         };
 
         // Only catches in dev builds (release aborts on panic, see BusyGuard).
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| scan::run(&roots, &exclude, &progress, scan::now_unix())));
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| scan::run(&roots, &exclude, &progress)));
         // Always release the ticker: a panicking scan must not leave it emitting forever.
         done.store(true, Relaxed);
         let _ = ticker.join();
@@ -262,7 +262,7 @@ async fn trash_folder(app: AppHandle, id: u32) -> Result<query::Summary, String>
     // fixed: see `Scan::subtract_trashed`.
     let walk_path = path.clone();
     let tally = tauri::async_runtime::spawn_blocking(move || {
-        let gone = scan::run(std::slice::from_ref(&walk_path), &exclude, &scan::Progress::new(), scanned_at);
+        let gone = scan::run_at(std::slice::from_ref(&walk_path), &exclude, &scan::Progress::new(), scanned_at);
         trash::delete(&walk_path)
             .map_err(|e| format!("Could not move {walk_path} to the trash: {e}"))?;
         Ok::<scan::Scan, String>(gone)
