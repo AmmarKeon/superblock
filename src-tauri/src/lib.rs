@@ -448,11 +448,22 @@ fn source_address(state: State<'_, AppState>, folder: u32, name: String) -> Resu
     with_sources(&state, |_, ix| dl::source_address(&ix.lock(), folder, &name))
 }
 
+/// Whether the updater can replace this copy in place. On Linux only the AppImage can
+/// (it sets APPIMAGE); .deb and .rpm installs belong to the package manager, so the
+/// banner offers the release page instead.
+#[tauri::command]
+fn can_self_update() -> bool {
+    !cfg!(target_os = "linux") || std::env::var_os("APPIMAGE").is_some()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        // The updater is the only part of Superblock that uses the network (issue #11).
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             list_drives,
@@ -471,7 +482,8 @@ pub fn run() {
             clear_sources,
             sources,
             source_files,
-            source_address
+            source_address,
+            can_self_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

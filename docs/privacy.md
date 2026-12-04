@@ -56,9 +56,23 @@ Saved in the app's local storage, inside its web view data folder (on Windows, `
 | `exclude:<target>` | Skip list per target |
 | `last-scan:<target>` | Last scan time, duration, files and size per target |
 
+| `update-auto` | Whether **Check for updates automatically** is on |
+| `update-last-check` | When the last update check succeeded |
+
 ### Clearing everything
 
 Uninstall, then delete the `app.superblock.desktop` folders listed above.
+
+## Updates
+
+The updater is the one part of Superblock that uses the network, and it's separate from everything above: the scanner, your files and your scan data still never leave your computer.
+
+- **What it contacts:** GitHub, for Superblock's release page (`github.com/AmmarKeon/superblock/releases`). It downloads a small `latest.json` that names the newest version, and the new version itself only when you click **Restart and update**.
+- **What GitHub sees:** your IP address and the version of Superblock asking, like any download from GitHub. Nothing about your files, folders, scans or settings is sent.
+- **When:** at startup, at most once a day, and whenever you choose **Check for updates**.
+- **The switch:** **Settings › Updates › Check for updates automatically**. Turned off, Superblock never checks on its own; **Check for updates** still works when you click it.
+
+The request is made by the app's native side, not by the window, so the content security policy above stays exactly as it is.
 
 ## What the installer does
 
@@ -74,5 +88,6 @@ On Windows, the installer copies the app, adds Start menu and desktop shortcuts,
 | Move to Recycle Bin / Trash | **Move to Recycle Bin…**, only after you confirm |
 | Clipboard write | **Copy path**, **Copy name** |
 | Its own data folder | History |
+| Restart itself | Relaunching after an update you chose to install |
 
 It never deletes anything permanently and never changes files. The app itself never asks for admin rights; only the Windows installer does, and only if you install for all users.
