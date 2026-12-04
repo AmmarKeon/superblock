@@ -72,9 +72,12 @@ fn folder_sizes(scan: &Scan) -> Vec<(String, u64)> {
 }
 
 fn parent_of(path: &str) -> Option<String> {
-    let trimmed = path.trim_end_matches('\\');
-    let cut = trimmed.rfind('\\')?;
+    let trimmed = path.trim_end_matches(['\\', '/']);
+    let cut = trimmed.rfind(['\\', '/'])?;
     let mut p = trimmed[..cut].to_string();
+    if p.is_empty() {
+        return None;
+    }
     if p.ends_with(':') {
         p.push('\\');
     }

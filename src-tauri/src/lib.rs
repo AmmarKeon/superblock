@@ -57,6 +57,19 @@ fn list_drives() -> Vec<fsys::Drive> {
     fsys::list_drives()
 }
 
+/// Clears the scan `busy` flag when the scan thread exits, on every path:
+/// completion, cancellation, early return, or a panic in the scanner.
+/// Without this, one panicking scan would reject every later scan until restart.
+struct BusyGuard {
+    app: AppHandle,
+}
+
+impl Drop for BusyGuard {
+    fn drop(&mut self) {
+        self.app.state::<AppState>().busy.store(false, Relaxed);
+    }
+}
+
 #[tauri::command]
 fn start_scan(app: AppHandle, state: State<'_, AppState>, key: String, roots: Vec<String>, exclude: Vec<String>) -> Result<(), String> {
     let roots: Vec<String> = roots.iter().map(|r| normalize_root(r)).collect();
@@ -73,6 +86,7 @@ fn start_scan(app: AppHandle, state: State<'_, AppState>, key: String, roots: Ve
     *state.progress.lock() = Some(progress.clone());
 
     std::thread::spawn(move || {
+        let _busy = BusyGuard { app: app.clone() };
         let started = Instant::now();
         let done = Arc::new(AtomicBool::new(false));
         let ticker = {
@@ -91,7 +105,6 @@ fn start_scan(app: AppHandle, state: State<'_, AppState>, key: String, roots: Ve
 
         let state = app.state::<AppState>();
         if progress.cancel.load(Relaxed) {
-            state.busy.store(false, Relaxed);
             let _ = app.emit("scan-cancelled", ());
             return;
         }
@@ -100,7 +113,6 @@ fn start_scan(app: AppHandle, state: State<'_, AppState>, key: String, roots: Ve
         // A rescan replaces the earlier result for the same target.
         state.scans.write().insert(key.clone(), Cached { scan: result, growth });
         *state.current.write() = Some(key);
-        state.busy.store(false, Relaxed);
         let _ = app.emit("scan-done", summary);
     });
     Ok(())
@@ -212,8 +224,8 @@ fn trash_folder(state: State<'_, AppState>, id: u32) -> Result<query::Summary, S
 fn overlaps(root: &str, path: &str) -> bool {
     let (a, b) = (fsys::norm_key(root), fsys::norm_key(path));
     let inside = |outer: &str, inner: &str| {
-        let outer = outer.trim_end_matches(fsys::SEP);
-        inner == outer || inner.strip_prefix(outer).is_some_and(|rest| rest.starts_with(fsys::SEP))
+        let outer = outer.trim_end_matches(['\\', '/']);
+        inner == outer || inner.strip_prefix(outer).is_some_and(|rest| rest.starts_with(['\\', '/']))
     };
     inside(&a, &b) || inside(&b, &a)
 }
@@ -252,6 +264,8 @@ mod tests {
         assert!(overlaps(r"c:\users", r"C:\Users"), "case does not matter on Windows");
         assert!(!overlaps(r"D:\", r"C:\Users"), "another drive");
         assert!(!overlaps(r"C:\Users\me\Videos2", r"C:\Users\me\Videos"), "a sibling with a longer name");
+        // Mixed separators never reach here on Windows: normalize_root turns '/' into '\'.
+        assert!(overlaps(r"C:\Users\me\Videos\", r"C:\Users\me\Videos\Old"), "trailing separators do not matter");
     }
 
     #[cfg(unix)]
@@ -261,5 +275,6 @@ mod tests {
         assert!(overlaps("/home/me/Videos/Old", "/home/me/Videos"));
         assert!(!overlaps("/mnt/data", "/home/me"));
         assert!(!overlaps("/home/me/Videos2", "/home/me/Videos"));
+        assert!(overlaps("/home/me/Videos/", "/home/me/Videos/Old"), "trailing separators do not matter");
     }
 }

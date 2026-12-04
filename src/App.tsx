@@ -50,6 +50,11 @@ function Shell() {
   const scannedKeys = useMemo(() => new Set(Object.keys(cached)), [cached]);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
+  const summaryRef = useRef<Summary | null>(null);
+  const setSummaryTracked = (s: Summary | null) => {
+    summaryRef.current = s;
+    setSummary(s);
+  };
   // undefined while loading, null when there is no earlier scan to compare with.
   const [growth, setGrowth] = useState<Growth | null | undefined>(undefined);
   const [view, setView] = usePref<string>("view", "folders");
@@ -107,7 +112,7 @@ function Shell() {
       onScan({
         progress: setProgress,
         done: (s) => {
-          setSummary(s);
+          setSummaryTracked(s);
           setPhase("ready");
           setScanId((n) => n + 1);
           const t = scanningRef.current;
@@ -119,9 +124,9 @@ function Shell() {
           api.drives().then(setDrives).catch(() => {});
           refreshCached();
         },
-        cancelled: () => setPhase((p) => (p === "scanning" ? (summary ? "ready" : "home") : p)),
+        cancelled: () => setPhase((p) => (p === "scanning" ? (summaryRef.current ? "ready" : "home") : p)),
       }),
-    [summary],
+    [],
   );
 
   const startScan = useCallback(async (target: ScanTarget, exclude: string[]) => {
@@ -145,7 +150,7 @@ function Shell() {
     if (cached[target.key]) {
       const s = await api.open(target.key).catch(() => null);
       if (s) {
-        setSummary(s);
+        setSummaryTracked(s);
         setShown(target);
         setPhase("ready");
         setScanId((n) => n + 1);
@@ -228,7 +233,7 @@ function Shell() {
     setTrashing({ ...trashing, busy: true, error: null });
     try {
       const s = await api.trash(trashing.target.id);
-      setSummary(s);
+      setSummaryTracked(s);
       setScanId((n) => n + 1);
       refreshCached();
       setToast(`${trashing.target.name} moved to the ${trashName}. Empty the ${trashName} to get the space back.`);
@@ -352,13 +357,14 @@ function Shell() {
                   {summary.excluded.length > 0 && ` · ${plural(summary.excluded.length, "folder")} skipped`}
                 </div>
               </div>
-              {Date.now() / 1000 - summary.scanned_at > 900 && (
+              {Date.now() / 1000 - summary.scanned_at > 900 ? (
                 <span className="stale-pill" title="These numbers are from an earlier scan and may be out of date">
                   Results from {ago(summary.scanned_at)}
                   <Button label="Rescan" variant="secondary" size="sm" onClick={rescan} />
                 </span>
+              ) : (
+                <Button label="Rescan" variant="secondary" size="sm" onClick={rescan} />
               )}
-              <Button label="Rescan" variant="secondary" size="sm" onClick={rescan} />
             </header>
             <div className="tabs">
               <button
@@ -423,7 +429,7 @@ function Shell() {
 function DetailsToggle() {
   const { level, setLevel } = useUi();
   return (
-    <div title={level === "all" ? "Showing every chart and number" : "Showing the essentials. Switch to All for every chart and number."}>
+    <div style={{ flex: "none" }} title={level === "all" ? "Showing every chart and number" : "Showing the essentials. Switch to All for every chart and number."}>
       <SegmentedControl label="Details" size="sm" value={level} onChange={(v) => setLevel(v as DetailLevel)}>
         <SegmentedControlItem value="essentials" label="Essentials" />
         <SegmentedControlItem value="all" label="All" />

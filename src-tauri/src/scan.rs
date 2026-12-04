@@ -418,14 +418,14 @@ impl Scan {
                 a.children.retain(|&c| c != id);
                 first = false;
             }
-            a.size -= n.size;
-            a.files -= n.files;
+            a.size = a.size.saturating_sub(n.size);
+            a.files = a.files.saturating_sub(n.files);
             a.dirs = a.dirs.saturating_sub(n.dirs + 1);
             for i in 0..AGES {
-                a.age[i] -= n.age[i];
+                a.age[i] = a.age[i].saturating_sub(n.age[i]);
             }
             for i in 0..CATS {
-                a.cat[i] -= n.cat[i];
+                a.cat[i] = a.cat[i].saturating_sub(n.cat[i]);
             }
             p = a.parent;
         }
