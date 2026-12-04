@@ -153,10 +153,14 @@ impl Stores {
                 if !REAL_FS.contains(fs) {
                     continue;
                 }
+                let root = unescape_mountinfo(f[3]);
+                if !shows_whole_subvolume(fs, &root, f.get(sep + 3).copied().unwrap_or("")) {
+                    continue;
+                }
                 let path = unescape_mountinfo(f[4]);
                 let Ok(md) = std::fs::metadata(&path) else { continue };
                 mounts.push(Mount {
-                    root: unescape_mountinfo(f[3]),
+                    root,
                     path,
                     store: store_key(f[2]),
                     std_dev: md.dev(),
@@ -238,6 +242,23 @@ fn unescape_mountinfo(s: &str) -> String {
         }
     }
     out
+}
+
+/// False for a btrfs mount that shows only part of a subvolume: a bind mount
+/// of a folder inside it (`/srv/data` showing `/@home/me/data`). That folder is
+/// already reached through the subvolume's own mount, so crossing into it
+/// would count it twice; dedupe by mount root can't see that, because the
+/// roots differ. `super_opts` is mountinfo's last field, which on btrfs names
+/// the subvolume (`subvol=/@home`); without it, the mount is kept.
+#[cfg(target_os = "linux")]
+fn shows_whole_subvolume(fs: &str, root: &str, super_opts: &str) -> bool {
+    if fs != "btrfs" {
+        return true;
+    }
+    match super_opts.split(',').find_map(|o| o.strip_prefix("subvol=")) {
+        Some(subvol) => unescape_mountinfo(subvol) == root,
+        None => true,
+    }
 }
 
 /// `/boot` and the EFI system partition are FAT boilerplate, not user data.
@@ -365,6 +386,35 @@ mod tests {
         assert!(!stores.may_cross(root, "/.snapshots/1/snapshot"));
         // A different disk is never crossed, even at its own mount point.
         assert!(!stores.may_cross(root, "/data"));
+    }
+
+    /// A bind mount of a folder inside a subvolume has its own mount root, so
+    /// the dedupe by root alone would cross into it and count it a second time.
+    #[test]
+    fn bind_mounts_of_a_folder_inside_a_subvolume_are_not_crossed() {
+        let opts = |subvol: &str| format!("rw,relatime,ssd,space_cache=v2,subvolid=257,subvol={subvol}");
+        assert!(shows_whole_subvolume("btrfs", "/@home", &opts("/@home")));
+        assert!(shows_whole_subvolume("btrfs", "/", &opts("/")), "the top-level mount");
+        assert!(!shows_whole_subvolume("btrfs", "/@home/me/data", &opts("/@home")));
+        assert!(shows_whole_subvolume("btrfs", "/my disk", &opts("/my\\040disk")), "escaped names");
+        // No subvol option (old kernels) or another filesystem: kept as before.
+        assert!(shows_whole_subvolume("btrfs", "/@home", "rw,relatime"));
+        assert!(shows_whole_subvolume("ext4", "/srv/data", "rw,relatime"));
+    }
+
+    /// Which mount point represents a subvolume doesn't depend on whether the
+    /// top-level mount comes first: different roots never shadow each other.
+    #[test]
+    fn top_level_mount_order_does_not_hide_subvolumes() {
+        let stores = Stores::from_mounts(vec![
+            Mount { path: "/mnt/btrfs".into(), root: "/".into(), store: store_key("0:35"), std_dev: 40 },
+            Mount { path: "/".into(), root: "/@".into(), store: store_key("0:35"), std_dev: 38 },
+            Mount { path: "/home".into(), root: "/@home".into(), store: store_key("0:35"), std_dev: 52 },
+        ]);
+        let root = stores.store_of(38);
+        assert!(stores.may_cross(root, "/home"));
+        assert!(!stores.may_cross(root, "/mnt/btrfs/@"));
+        assert!(!stores.may_cross(root, "/mnt/btrfs/@home"));
     }
 
     #[test]

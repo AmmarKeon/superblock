@@ -29,8 +29,9 @@ The interface, the tabs and the numbers work the same everywhere. What differs i
 
 ## Linux
 
-- **Drives**: real file systems from `/proc/mounts` (ext4, btrfs, xfs, NTFS, exFAT and so on); pseudo file systems like `proc`, `sysfs`, `tmpfs` and `devtmpfs` are left out.
+- **Drives**: real file systems from `/proc/mounts` (ext4, btrfs, xfs, NTFS, exFAT and so on), one row per disk; pseudo file systems like `proc`, `sysfs`, `tmpfs` and `devtmpfs` are left out. `/boot`, `/efi` and anything under them (the EFI system partition) aren't listed: they hold boot files, not your data.
 - **One file system per scan**: scanning `/` doesn't enter `/proc`, `/sys`, `/dev`, `/run`, network shares or other disks mounted inside.
+- **btrfs subvolumes**: `/home`, `/var/log` and other subvolumes of the same disk are part of the scan, so scanning `/` counts them as folders inside it. Each subvolume is counted once, at the first place it's mounted: a second mount of the same subvolume, the subvolumes seen again through a top-level mount (such as `/mnt/btrfs/@home`) and unmounted snapshots (snapper, Docker) are skipped.
 - **Hard links**: each file is counted once.
 - **Permissions**: run as your user, folders owned by root (`/root`, parts of `/var`) are *not readable*. That's expected.
 - **Trash** follows the freedesktop.org standard, so files appear in your desktop's Trash.
