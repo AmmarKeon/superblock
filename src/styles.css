@@ -1597,3 +1597,20 @@ svg .grid-line {
   display: block;
   border-radius: 6px;
 }
+
+/* Settings window: one section per feature (src/settings/). */
+.settings {
+  display: grid;
+  gap: 20px;
+}
+.settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.settings-section {
+  display: grid;
+  gap: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}

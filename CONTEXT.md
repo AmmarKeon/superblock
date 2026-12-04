@@ -2,6 +2,8 @@
 
 Superblock measures where disk space goes: it scans a drive, all drives or a folder, and ranks every folder by size, file type, age and change over time. This glossary fixes one name and one meaning for each term used in the app, the docs and the code.
 
+**Plain words first.** Superblock is built for technical people, but every label should read as everyday English: "not changed in a year", not "dormant". Where a precise term is unavoidable (*hotspot*), the screen explains it in one short line. The code may use short identifiers (`dormant`, `cold`) but text a person reads uses the terms below.
+
 ## Scanning
 
 **Scan**:
@@ -112,17 +114,39 @@ _Avoid_: Last used, last accessed, last opened, touched
 One of six ranges of time since last modified: this week, this month, last 6 months, last year, 1–3 years, over 3 years.
 _Avoid_: Age band, period, bracket
 
-**Newest change inside**:
+**Last change inside**:
 The most recent last-modified time of any file anywhere inside a folder.
-_Avoid_: Folder modified time, last activity
+_Avoid_: Newest change inside, folder modified time, last activity
 
 **Old file**:
 A file last modified over a year ago, whether or not anything near it is active.
 _Avoid_: Stale file, cold file, unused file, untouched
 
-**Dormant folder**:
-A folder whose newest change inside is over a year old: nothing anywhere inside was written for a year. Byte totals count only the outermost dormant folder.
-_Avoid_: Stale folder, inactive folder, untouched, abandoned
+**Unchanged folder**:
+A folder where nothing anywhere inside was changed for over a year: its last change inside is over a year old. Shown as *not changed in a year*. Byte totals count only the outermost one. (In code: `dormant`.)
+_Avoid_: Dormant, stale, inactive, untouched, abandoned
+
+**Last opened**:
+The last time a file was opened, as the operating system recorded it. Not every drive records it reliably; the app says when it can't be trusted. (Issue #6.)
+_Avoid_: Last used, last accessed, touched
+
+**Unopened folder**:
+A folder where nothing inside was opened for over a year. Shown as *not opened in a year*.
+_Avoid_: Unused, idle, abandoned
+
+## Downloads and copies
+
+**Download source**:
+The website a file was downloaded from, as the operating system recorded it. Shown as the site name (`github.com`). (Issue #7.)
+_Avoid_: Origin, URL, referrer
+
+**Duplicate set**:
+Files with exactly the same contents, wherever they are. One copy is kept; the rest are *extra copies*. (Issue #8.)
+_Avoid_: Clone, redundant files
+
+**Space you could free**:
+The bytes freed by keeping one copy of every duplicate set.
+_Avoid_: Reclaimable, wasted space, savings
 
 ## History
 

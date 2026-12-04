@@ -1,7 +1,7 @@
 // Browser-only stand-in for the Rust side, so the UI runs with `npm run dev`.
 // By default it serves made-up demo data (lib/demo.ts). Add ?fixture to the URL to use
 // public/fixture.json from your own scan instead:
-//   cargo run --release --example bench -- C:\ --dump ../public/fixture.json
+//   cargo run --release -p superblock-core --example bench -- C:\ --dump ../public/fixture.json
 import type { CachedScan, Detail, Drive, Growth, Progress, Query, Summary, TopResult } from "./api";
 import { targetKey } from "./ui";
 import { DEMO_DRIVES, demoDetail, demoGrowth, demoSummary, demoTop } from "./demo";

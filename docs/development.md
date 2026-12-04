@@ -5,16 +5,16 @@ Superblock is a [Tauri 2](https://tauri.app) app: a Rust backend that scans and 
 ## Layout
 
 ```
-src-tauri/
-  src/
-    fsys.rs        shared types (RawEntry, EntryKind, Drive) and the per-OS switch
-    fs_win.rs      Windows: FindFirstFileExW listing, drive list, disk space
-    fs_unix.rs     macOS/Linux: std::fs listing, mounts, statvfs, hard-link keys
-    scan.rs        parallel walk, the folder tree, categories, age buckets
-    query.rs       Summary, ranked folder lists, folder detail
-    history.rs     snapshots on disk and growth between scans
-    lib.rs         Tauri commands, progress events, move to trash
-  examples/bench.rs   headless scan for timing, and fixture dumps
+src-tauri/                 the Cargo workspace root and the desktop app
+  crates/superblock-core/  the engine, shared by the app and the CLI (no Tauri)
+    src/fsys.rs        shared types (RawEntry, EntryKind, Drive) and the per-OS switch
+    src/fs_win.rs      Windows: FindFirstFileExW listing, drive list, disk space
+    src/fs_unix.rs     macOS/Linux: std::fs listing, mounts, statvfs, hard-link keys
+    src/scan.rs        parallel walk, the folder tree, categories, age buckets
+    src/query.rs       Summary, ranked folder lists, folder detail
+    src/history.rs     snapshots on disk and growth between scans
+    examples/bench.rs  headless scan for timing, and fixture dumps
+  src/lib.rs          Tauri commands, the session cache, progress events, move to trash
   tauri.conf.json     window, bundle, installer and security settings
   capabilities/       what the front end may call (opener, dialog)
 src/
@@ -109,7 +109,7 @@ The dev profile builds without debug info and optimises dependencies once (`opt-
 Make a fixture from your own disk (it stays gitignored and is never bundled into builds):
 
 ```powershell
-cd src-tauri; cargo run --release --example bench -- C:\ --dump ../public/fixture.json
+cd src-tauri; cargo run --release -p superblock-core --example bench -- C:\ --dump ../public/fixture.json
 ```
 
 Without `--dump`, the example just times a scan.

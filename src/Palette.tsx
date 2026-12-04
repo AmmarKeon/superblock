@@ -39,6 +39,7 @@ export function Palette({
       out.push({ id: `scan:${d.root}`, label: `${verb(d.root)} ${d.root.slice(0, 2)}${d.label ? ` ${d.label}` : ""}`, auxiliaryData: { group: "Scan" } }),
     );
     out.push({ id: "pick", label: "Scan a folder…", auxiliaryData: { group: "Scan" } });
+    out.push({ id: "settings", label: "Settings", auxiliaryData: { group: "App" } });
     return out;
   }, [views, drives, hasScan, scanned]);
 

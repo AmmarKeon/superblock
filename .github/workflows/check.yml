@@ -44,8 +44,8 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm run build
-      - run: cargo check --all-targets
+      - run: cargo check --workspace --all-targets
         working-directory: src-tauri
       # Unit tests: several are OS-specific (paths, Growth), so each platform runs its own.
-      - run: cargo test --lib
+      - run: cargo test --workspace --lib
         working-directory: src-tauri

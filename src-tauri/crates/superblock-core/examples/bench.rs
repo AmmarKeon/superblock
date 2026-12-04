@@ -5,7 +5,7 @@
 //!
 //! `--dump` writes a fixture the UI loads when it runs outside Tauri (`npm run dev`).
 //! It contains your real folder names, so `public/fixture.json` is gitignored.
-use superblock_lib::{query, scan};
+use superblock_core::{query, scan};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();

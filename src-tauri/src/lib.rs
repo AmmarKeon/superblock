@@ -1,11 +1,4 @@
-#[cfg(unix)]
-pub mod fs_unix;
-#[cfg(windows)]
-pub mod fs_win;
-pub mod fsys;
-pub mod history;
-pub mod query;
-pub mod scan;
+use superblock_core::{fsys, history, query, scan};
 
 use parking_lot::{Mutex, RwLock};
 use serde::Serialize;

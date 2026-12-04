@@ -6,7 +6,9 @@ import { api, inTauri, onScan, type CachedScan, type Drive, type Growth, type Pr
 import { ago, bytes, duration, plural } from "./lib/format";
 import { readPref, usePref, writePref } from "./lib/prefs";
 import { modKey, trashName, UiProvider, useUi, type DetailLevel, type WidgetDef } from "./lib/ui";
-import { PanelLeftIcon, PencilIcon } from "./lib/icons";
+import { PanelLeftIcon, PencilIcon, SettingsIcon } from "./lib/icons";
+import { Settings } from "./settings/Settings";
+import { UpdateBanner } from "./components/UpdateBanner";
 import { Home } from "./views/Home";
 import { Scanning } from "./views/Scanning";
 import { Overview, OVERVIEW_WIDGETS } from "./views/Overview";
@@ -75,6 +77,7 @@ function Shell() {
   // Guards overlapping openTarget calls: only the latest click may show its results.
   const openNonce = useRef(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [focus, setFocus] = useState<{ id: number; nonce: number } | null>(null);
   const [searchNonce, setSearchNonce] = useState(0);
   const [rankInside, setRankInside] = useState<{ id: number; name: string; nonce: number } | null>(null);
@@ -267,6 +270,7 @@ function Shell() {
     const arg = id.slice(cut + 1);
     if (id === "rescan") rescan();
     else if (id === "pick") pickFolder();
+    else if (id === "settings") setSettingsOpen(true);
     else if (id === "all") openTarget(allTarget);
     else if (kind === "view") setView(arg);
     else if (kind === "scan") {
@@ -288,6 +292,9 @@ function Shell() {
           <div className="brand">
             <img className="brand-logo" src={logo} width={26} height={26} alt="" />
             <span style={{ flex: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Superblock</span>
+            <button className="icon-btn" aria-label="Settings" title="Settings" onClick={() => setSettingsOpen(true)}>
+              <SettingsIcon />
+            </button>
             <button className="icon-btn" aria-label="Hide sidebar" title={`Hide sidebar (${modKey}+B)`} onClick={() => setRailOpen(false)}>
               <PanelLeftIcon />
             </button>
@@ -355,6 +362,7 @@ function Shell() {
       )}
 
       <main className="main">
+        <UpdateBanner />
         {!railOpen && (
           <button className="icon-btn rail-toggle" aria-label="Show sidebar" title={`Show sidebar (${modKey}+B)`} onClick={() => setRailOpen(true)}>
             <PanelLeftIcon />
@@ -431,6 +439,7 @@ function Shell() {
         )}
       </main>
 
+      {settingsOpen && <Settings onClose={() => setSettingsOpen(false)} />}
       <Palette isOpen={paletteOpen} onOpenChange={setPaletteOpen} views={VIEWS} drives={realDrives} hasScan={phase === "ready"} scanned={scannedKeys} onPick={onPick} />
       {asking && <ScanDialog target={asking} drives={drives} onClose={() => setAsking(null)} onConfirm={(_, ex) => startScan(asking, ex)} />}
       {menu && (

@@ -174,17 +174,17 @@ $env:RUSTUP_HOME = "$PWD\dependencies\rustup"; $env:CARGO_HOME = "$PWD\dependenc
 
 Then run `. .\scripts\env.ps1` in each new shell before `npm run tauri …`.
 
-**UI in a plain browser.** `npm run dev` opens the UI at `http://localhost:1420` on made-up demo data. Add `?fixture` to use a dump of your own scan (`cargo run --example bench -- C:\ --dump ../public/fixture.json`, gitignored). `bash scripts/screenshots.sh` regenerates the README screenshots from the demo data with headless Edge.
+**UI in a plain browser.** `npm run dev` opens the UI at `http://localhost:1420` on made-up demo data. Add `?fixture` to use a dump of your own scan (from `src-tauri`: `cargo run -p superblock-core --example bench -- C:\ --dump ../public/fixture.json`, gitignored). `bash scripts/screenshots.sh` regenerates the README screenshots from the demo data with headless Edge.
 
 **Disk space.** Rust build output grows fast; `cd src-tauri; cargo clean` reclaims it.
 
 **Layout.**
 
 ```
-src-tauri/src/   fsys.rs, fs_win.rs, fs_unix.rs   platform layer
-                 scan.rs                          parallel scanner and folder tree
-                 query.rs, history.rs             rankings, summary, growth between scans
-                 lib.rs                           Tauri commands, progress, move to trash
+src-tauri/crates/superblock-core/   the engine: platform layer, parallel scanner,
+                                    rankings, summary, growth between scans
+src-tauri/src/lib.rs                Tauri commands, session cache, move to trash
+src/settings/                       the Settings window, one file per section
 src/             views/  components/  charts/  lib/
 ```
 
