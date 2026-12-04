@@ -1,0 +1,68 @@
+# Getting started
+
+## Install
+
+Download from the [latest release](https://github.com/AmmarKeon/superblock/releases/latest). Every file name says which system it is for.
+
+| Your computer | File |
+|---|---|
+| Windows 10 or 11 | `Superblock-Windows-Setup.exe` (recommended), or `Superblock-Windows.msi` |
+| Mac with Apple Silicon (M1 and newer) | `Superblock-macOS-Apple-Silicon.dmg` |
+| Mac with Intel | `Superblock-macOS-Intel.dmg` |
+| Any Linux | `Superblock-Linux.AppImage` |
+| Ubuntu, Debian, Mint, Pop!_OS | `Superblock-Linux-Debian-Ubuntu.deb` |
+| Fedora, Red Hat, openSUSE | `Superblock-Linux-Fedora-RedHat.rpm` |
+
+The `.app.tar.gz` files on the release page are the Mac app in another package. You don't need them.
+
+### Windows
+
+Run `Superblock-Windows-Setup.exe`. It is a normal installer:
+
+1. Choose to install just for you (no admin prompt; installs under your user folder) or for everyone who uses this computer (asks for admin; installs to `Program Files`).
+2. Choose the install folder, or keep the default.
+3. Choose the Start menu folder (default `Superblock`).
+4. Finish. You get a Start menu shortcut and a desktop shortcut, and Superblock appears in **Settings › Apps › Installed apps** with an uninstaller.
+
+The installer isn't code-signed yet, so Windows SmartScreen may say *"Windows protected your PC"*. Click **More info**, then **Run anyway**.
+
+The `.msi` installs the same app, for people who deploy software with Group Policy or Intune.
+
+### macOS
+
+Open the `.dmg` and drag Superblock into Applications. The app isn't notarized by Apple yet. The first time, right-click Superblock in Applications and choose **Open**, then **Open** again. After that it opens normally.
+
+To check which Mac you have: Apple menu › **About This Mac**. "Chip: Apple M…" means Apple Silicon; "Processor: Intel" means Intel.
+
+### Linux
+
+- **AppImage**: `chmod +x Superblock-Linux.AppImage`, then run it. Nothing is installed. It is also listed in the [AppImage catalog](https://appimage.github.io/Superblock/).
+- **.deb**: `sudo apt install ./Superblock-Linux-Debian-Ubuntu.deb`
+- **.rpm**: `sudo dnf install ./Superblock-Linux-Fedora-RedHat.rpm`
+
+## Your first scan
+
+1. Open Superblock. The home screen shows a card for every drive with how full it is, plus **All drives** when you have more than one.
+2. Click a drive. A prompt shows its used and free space and lets you list folders to skip. See [Scanning](scanning.md).
+3. Press **Scan** or <kbd>Enter</kbd>. The scanning screen counts bytes, files, folders and files per second as they are found.
+4. When it finishes you land on the **Folders** tab, showing the top level of what you scanned, biggest first.
+
+From there:
+
+- Click a folder to go inside it. Press <kbd>Backspace</kbd> to go back up.
+- Press <kbd>1</kbd> for the Overview, <kbd>3</kbd> for file types, <kbd>4</kbd> for age, <kbd>5</kbd> for growth.
+- Right-click any folder for actions such as **Show in Explorer** or **Move to Recycle Bin**.
+
+## Update
+
+Download and run the newer installer. It replaces the old version and keeps your settings and scan history. The app never checks for updates on its own, because it never connects to the internet ([Privacy](privacy.md)).
+
+On Linux, the AppImage carries update information, so [AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate) or Gear Lever can update it in place, downloading only the parts that changed. Those are separate tools you run; Superblock itself still never connects.
+
+## Uninstall
+
+- **Windows**: Settings › Apps › Installed apps › Superblock › Uninstall.
+- **macOS**: drag Superblock from Applications to the Trash.
+- **Linux**: delete the AppImage, or `sudo apt remove superblock` / `sudo dnf remove superblock`.
+
+Uninstalling leaves your scan history and settings. To remove them too, delete the folders listed in [Privacy](privacy.md#what-is-stored-and-where).

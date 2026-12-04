@@ -9,17 +9,37 @@ pub mod scan;
 
 use parking_lot::{Mutex, RwLock};
 use serde::Serialize;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
 
+/// One finished scan, kept in memory until the app closes.
+struct Cached {
+    scan: scan::Scan,
+    growth: Option<history::Growth>,
+}
+
+/// Every scan made since the app started, by scan target, so going back to a target
+/// already scanned this session is instant. Nothing here is written to disk: closing
+/// the app frees it all. Snapshots for Growth are the only scan data that persists.
 #[derive(Default)]
 struct AppState {
-    scan: RwLock<Option<scan::Scan>>,
-    growth: Mutex<Option<history::Growth>>,
+    scans: RwLock<HashMap<String, Cached>>,
+    /// The target the tabs are showing.
+    current: RwLock<Option<String>>,
     progress: Mutex<Option<Arc<scan::Progress>>>,
     busy: AtomicBool,
+}
+
+/// A target scanned this session, for the sidebar.
+#[derive(Serialize)]
+struct CachedInfo {
+    key: String,
+    scanned_at: i64,
+    duration_ms: u64,
+    total: u64,
 }
 
 #[derive(Serialize, Clone)]
@@ -38,7 +58,7 @@ fn list_drives() -> Vec<fsys::Drive> {
 }
 
 #[tauri::command]
-fn start_scan(app: AppHandle, state: State<'_, AppState>, roots: Vec<String>, exclude: Vec<String>) -> Result<(), String> {
+fn start_scan(app: AppHandle, state: State<'_, AppState>, key: String, roots: Vec<String>, exclude: Vec<String>) -> Result<(), String> {
     let roots: Vec<String> = roots.iter().map(|r| normalize_root(r)).collect();
     if roots.is_empty() {
         return Err("Nothing to scan".into());
@@ -77,8 +97,9 @@ fn start_scan(app: AppHandle, state: State<'_, AppState>, roots: Vec<String>, ex
         }
         let growth = app.path().app_data_dir().map(|dir| history::record(&dir, &result)).ok();
         let summary = query::summary(&result);
-        *state.scan.write() = Some(result);
-        *state.growth.lock() = growth;
+        // A rescan replaces the earlier result for the same target.
+        state.scans.write().insert(key.clone(), Cached { scan: result, growth });
+        *state.current.write() = Some(key);
         state.busy.store(false, Relaxed);
         let _ = app.emit("scan-done", summary);
     });
@@ -119,7 +140,32 @@ fn cancel_scan(state: State<'_, AppState>) {
 }
 
 fn with_scan<T>(state: &State<'_, AppState>, f: impl FnOnce(&scan::Scan) -> T) -> Result<T, String> {
-    state.scan.read().as_ref().map(f).ok_or_else(|| "No scan yet".to_string())
+    let key = state.current.read().clone().ok_or("No scan yet")?;
+    state.scans.read().get(&key).map(|c| f(&c.scan)).ok_or_else(|| "No scan yet".to_string())
+}
+
+/// Shows a target scanned earlier this session, without scanning it again.
+/// None when it hasn't been scanned since the app started.
+#[tauri::command]
+fn open_scan(state: State<'_, AppState>, key: String) -> Option<query::Summary> {
+    let summary = state.scans.read().get(&key).map(|c| query::summary(&c.scan))?;
+    *state.current.write() = Some(key);
+    Some(summary)
+}
+
+#[tauri::command]
+fn cached_scans(state: State<'_, AppState>) -> Vec<CachedInfo> {
+    state
+        .scans
+        .read()
+        .iter()
+        .map(|(key, c)| CachedInfo {
+            key: key.clone(),
+            scanned_at: c.scan.scanned_at,
+            duration_ms: c.scan.duration_ms,
+            total: c.scan.nodes.first().map(|n| n.size).unwrap_or(0),
+        })
+        .collect()
 }
 
 #[tauri::command]
@@ -139,7 +185,8 @@ fn folder_detail(state: State<'_, AppState>, id: u32) -> Result<query::Detail, S
 
 #[tauri::command]
 fn get_growth(state: State<'_, AppState>) -> Option<history::Growth> {
-    state.growth.lock().clone()
+    let key = state.current.read().clone()?;
+    state.scans.read().get(&key).and_then(|c| c.growth.clone())
 }
 
 /// Moves a scanned folder to the Recycle Bin / Trash (never a permanent delete),
@@ -151,10 +198,24 @@ fn trash_folder(state: State<'_, AppState>, id: u32) -> Result<query::Summary, S
     })?
     .ok_or("That folder is no longer in the scan")?;
     trash::delete(&path).map_err(|e| format!("Could not move {path} to the trash: {e}"))?;
-    let mut guard = state.scan.write();
-    let s = guard.as_mut().ok_or("No scan yet")?;
+    let key = state.current.read().clone().ok_or("No scan yet")?;
+    let mut scans = state.scans.write();
+    // Other targets that overlap the folder (All drives, its drive, a folder inside it)
+    // still count it. Forget them, so opening one asks to scan instead of showing stale data.
+    scans.retain(|k, c| k == &key || !c.scan.roots.iter().any(|r| overlaps(r, &path)));
+    let s = &mut scans.get_mut(&key).ok_or("No scan yet")?.scan;
     s.remove(id);
     Ok(query::summary(s))
+}
+
+/// True when one path contains the other (or they are the same).
+fn overlaps(root: &str, path: &str) -> bool {
+    let (a, b) = (fsys::norm_key(root), fsys::norm_key(path));
+    let inside = |outer: &str, inner: &str| {
+        let outer = outer.trim_end_matches(fsys::SEP);
+        inner == outer || inner.strip_prefix(outer).is_some_and(|rest| rest.starts_with(fsys::SEP))
+    };
+    inside(&a, &b) || inside(&b, &a)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -171,8 +232,34 @@ pub fn run() {
             top_folders,
             folder_detail,
             get_growth,
-            trash_folder
+            trash_folder,
+            open_scan,
+            cached_scans
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::overlaps;
+
+    #[cfg(windows)]
+    #[test]
+    fn overlapping_targets_windows() {
+        assert!(overlaps(r"C:\", r"C:\Users\me\Videos"), "a drive holds its folders");
+        assert!(overlaps(r"C:\Users\me\Videos\Old", r"C:\Users\me\Videos"), "a scanned folder inside the trashed one");
+        assert!(overlaps(r"c:\users", r"C:\Users"), "case does not matter on Windows");
+        assert!(!overlaps(r"D:\", r"C:\Users"), "another drive");
+        assert!(!overlaps(r"C:\Users\me\Videos2", r"C:\Users\me\Videos"), "a sibling with a longer name");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn overlapping_targets_unix() {
+        assert!(overlaps("/", "/home/me/Videos"));
+        assert!(overlaps("/home/me/Videos/Old", "/home/me/Videos"));
+        assert!(!overlaps("/mnt/data", "/home/me"));
+        assert!(!overlaps("/home/me/Videos2", "/home/me/Videos"));
+    }
 }

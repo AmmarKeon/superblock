@@ -1,7 +1,7 @@
 import { Terrain } from "@lucasmarkes/hairline/react";
 import { Button } from "@astryxdesign/core/Button";
 import type { Drive } from "../lib/api";
-import { bytes, int, pct } from "../lib/format";
+import { bytes, pct, plural } from "../lib/format";
 import { Art } from "../components/Art";
 
 const KIND: Record<string, string> = {
@@ -38,10 +38,10 @@ export function Home({
             <button className="drive-card all" onClick={onAll}>
               <div className="card-top">
                 <span className="letter">All drives</span>
-                <span className="faint num">{int(list.length)} drives</span>
+                <span className="faint num">{plural(list.length, "drive")}</span>
               </div>
-              <div className={`meter${total && (total - free) / total > 0.9 ? " warn" : ""}`}>
-                <i style={{ width: `${total ? ((total - free) / total) * 100 : 0}%` }} />
+              <div className={`meter${total && (total - free) / total > 0.9 ? " warn" : ""}`} role="progressbar" aria-label="All drives used space" aria-valuenow={total ? Math.round(((total - free) / total) * 100) : 0} aria-valuemin={0} aria-valuemax={100}>
+                <i style={{ width: `${total ? ((total - free) / total) * 100 : 0}%` }} aria-hidden="true" />
               </div>
               <div className="num card-foot">
                 {bytes(total - free)} <span className="faint">of {bytes(total)}</span>
@@ -51,14 +51,14 @@ export function Home({
           {list.map((d) => {
             const used = d.total - d.free;
             return (
-              <button key={d.root} className="drive-card" onClick={() => onDrive(d)}>
+              <button key={d.root} className="drive-card" title={d.label ? `${d.root} ${d.label}` : d.root} onClick={() => onDrive(d)}>
                 <div className="card-top">
                   <span className="letter">{d.root.length <= 3 ? d.root.slice(0, 2) : d.root}</span>
                   <span className="faint num">{pct(used, d.total)}</span>
                 </div>
                 <div className="muted card-label">{d.label || KIND[d.kind] || "Drive"}</div>
-                <div className={`meter${d.total && used / d.total > 0.9 ? " warn" : ""}`}>
-                  <i style={{ width: `${d.total ? (used / d.total) * 100 : 0}%` }} />
+                <div className={`meter${d.total && used / d.total > 0.9 ? " warn" : ""}`} role="progressbar" aria-label={`${d.root} used space`} aria-valuenow={d.total ? Math.round((used / d.total) * 100) : 0} aria-valuemin={0} aria-valuemax={100}>
+                  <i style={{ width: `${d.total ? (used / d.total) * 100 : 0}%` }} aria-hidden="true" />
                 </div>
                 <div className="num card-foot">
                   {bytes(used)} <span className="faint">of {bytes(d.total)}</span>

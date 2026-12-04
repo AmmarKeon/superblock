@@ -49,6 +49,7 @@ Not sure which Mac you have? Apple menu â€º **About This Mac**: "Chip: Apple Mâ€
 **macOS** may say the app can't be opened because it's from an unidentified developer: right-click Superblock in Applications and choose **Open** once.
 
 The \`.app.tar.gz\` files are the same Mac app in a different package. You don't need them.
+The \`.AppImage.zsync\` file lets [AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate) or Gear Lever update the AppImage in place. You don't need to download it.
 EOF
 )
 gh api -X PATCH "repos/$REPO/releases/$ID" -f body="$BODY" -q '.html_url'

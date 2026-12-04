@@ -12,6 +12,7 @@ export function Palette({
   views,
   drives,
   hasScan,
+  scanned,
   onPick,
 }: {
   isOpen: boolean;
@@ -19,6 +20,8 @@ export function Palette({
   views: readonly { id: string; label: string }[];
   drives: Drive[];
   hasScan: boolean;
+  /** Targets scanned this session; their commands rescan. */
+  scanned: Set<string>;
   onPick: (id: string) => void;
 }) {
   const commands = useMemo<Item[]>(() => {
@@ -27,13 +30,14 @@ export function Palette({
       views.forEach((v, i) => out.push({ id: `view:${v.id}`, label: v.label, auxiliaryData: { group: "Go to", hint: String(i + 1) } }));
       out.push({ id: "rescan", label: "Rescan", auxiliaryData: { group: "Scan", hint: "R" } });
     }
-    if (drives.length > 1) out.push({ id: "all", label: "Scan all drives", auxiliaryData: { group: "Scan" } });
+    const verb = (key: string) => (scanned.has(key) ? "Rescan" : "Scan");
+    if (drives.length > 1) out.push({ id: "all", label: `${verb("all-drives")} all drives`, auxiliaryData: { group: "Scan" } });
     drives.forEach((d) =>
-      out.push({ id: `scan:${d.root}`, label: `Scan ${d.root.slice(0, 2)}${d.label ? ` ${d.label}` : ""}`, auxiliaryData: { group: "Scan" } }),
+      out.push({ id: `scan:${d.root}`, label: `${verb(d.root)} ${d.root.slice(0, 2)}${d.label ? ` ${d.label}` : ""}`, auxiliaryData: { group: "Scan" } }),
     );
     out.push({ id: "pick", label: "Scan a folder…", auxiliaryData: { group: "Scan" } });
     return out;
-  }, [views, drives, hasScan]);
+  }, [views, drives, hasScan, scanned]);
 
   const searchSource = useMemo(
     () => ({
@@ -73,7 +77,7 @@ export function Palette({
           {item.auxiliaryData.hint && <span className="pal-hint num">{item.auxiliaryData.hint}</span>}
         </span>
       )}
-      emptySearchText="No commands or folders match"
+      emptySearchText="No commands or folders match — type 2 or more letters to find folders"
     />
   );
 }

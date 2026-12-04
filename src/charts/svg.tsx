@@ -438,7 +438,7 @@ export function HistoryLine({ history }: { history: { at: number; total: number 
           ))}
           {history.map((p, i) => (
             <circle
-              key={p.at}
+              key={`hit${i}-${p.at}`}
               cx={x(p.at)}
               cy={y(p.total)}
               r={12}

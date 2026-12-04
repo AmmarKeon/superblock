@@ -1,0 +1,41 @@
+# Platforms
+
+| System | Status | Packages |
+|---|---|---|
+| Windows 10 / 11, x64 | Tested by hand | `.exe` installer (NSIS), `.msi` |
+| macOS 11 or later, Apple Silicon and Intel | Built and checked in CI; not yet tested by hand | `.dmg` |
+| Linux x64 (Ubuntu 22.04+, Fedora 36+ and similar) | Built and checked in CI; not yet tested by hand | `.AppImage`, `.deb`, `.rpm` |
+
+The interface, the tabs and the numbers work the same everywhere. What differs is how drives are found and listed.
+
+## Windows
+
+- **Drives**: every drive letter, with its label and kind (local, removable, network, RAM). Optical drives are hidden.
+- **Listing**: `FindFirstFileExW` with basic info and large fetches, many folders in parallel.
+- **Skipped**: junctions, symbolic links and other reparse points to folders.
+- **Cloud files**: OneDrive and similar placeholders are recognised by their *offline* and *recall* attributes and counted separately.
+- **Hard links**: Windows reports each link, so system folders like `WinSxS` can be counted more than once. The Overview shows this as *Counted more than once*.
+- **Paths** are matched without regard to case (skip lists, targets).
+- **Names**: the file manager is *Explorer*, the bin is the *Recycle Bin*, the modifier key is <kbd>Ctrl</kbd>.
+
+## macOS
+
+- **Drives**: `/` and each volume under `/Volumes`.
+- **Listing**: standard directory listing without following symlinks.
+- **One file system per scan**: a scan never crosses into another mounted volume.
+- **Hard links**: each file is counted once.
+- **Privacy prompts**: macOS protects folders like Desktop, Documents, Downloads, Photos and Mail. The first scan may trigger prompts, or those folders may show as *not readable*. To scan everything, give Superblock **Full Disk Access** in System Settings › Privacy & Security.
+- **Names**: *Finder*, *Trash*, <kbd>⌘</kbd>.
+
+## Linux
+
+- **Drives**: real file systems from `/proc/mounts` (ext4, btrfs, xfs, NTFS, exFAT and so on); pseudo file systems like `proc`, `sysfs`, `tmpfs` and `devtmpfs` are left out.
+- **One file system per scan**: scanning `/` doesn't enter `/proc`, `/sys`, `/dev`, `/run`, network shares or other disks mounted inside.
+- **Hard links**: each file is counted once.
+- **Permissions**: run as your user, folders owned by root (`/root`, parts of `/var`) are *not readable*. That's expected.
+- **Trash** follows the freedesktop.org standard, so files appear in your desktop's Trash.
+- **Names**: *file manager*, *Trash*, <kbd>Ctrl</kbd>.
+- **Packages** include AppStream metadata, so software centres and the [AppImage catalog](https://appimage.github.io/Superblock/) show the description and screenshots.
+- **Updates**: the AppImage carries update information for AppImageUpdate and Gear Lever (see [Getting started](getting-started.md#update)).
+
+The Linux build needs WebKitGTK 4.1 and glibc 2.35 or newer (Ubuntu 22.04 and later, Fedora 36 and later, and current rolling distributions). The AppImage bundles what it can.

@@ -29,7 +29,8 @@
     "active": true,
     "targets": "all",
     "category": "Utility",
-    "shortDescription": "Fast disk space analytics for Windows",
+    "shortDescription": "Every folder on every drive, ranked biggest to smallest",
+    "longDescription": "Superblock scans a drive, every drive or one folder and ranks every folder by size, file type, age and growth since the last scan. It never connects to the internet.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -41,6 +42,23 @@
     "copyright": "MIT License",
     "license": "MIT",
     "licenseFile": "../LICENSE",
+    "linux": {
+      "appimage": {
+        "files": {
+          "/usr/share/metainfo/io.github.AmmarKeon.superblock.metainfo.xml": "linux/io.github.AmmarKeon.superblock.metainfo.xml"
+        }
+      },
+      "deb": {
+        "files": {
+          "/usr/share/metainfo/io.github.AmmarKeon.superblock.metainfo.xml": "linux/io.github.AmmarKeon.superblock.metainfo.xml"
+        }
+      },
+      "rpm": {
+        "files": {
+          "/usr/share/metainfo/io.github.AmmarKeon.superblock.metainfo.xml": "linux/io.github.AmmarKeon.superblock.metainfo.xml"
+        }
+      }
+    },
     "windows": {
       "nsis": {
         "installMode": "both",

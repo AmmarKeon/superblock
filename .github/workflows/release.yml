@@ -1,5 +1,6 @@
 # Builds the installers on GitHub's clean machines and attaches them to a draft release.
 # Push a tag like v0.1.0 to run it, then publish the draft from the Releases page.
+# Run it by hand with a tag to redo only the naming and AppImage update steps on an existing release.
 # Nothing from a developer's computer goes into these builds.
 name: Release
 
@@ -7,12 +8,17 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to rename files and add AppImage update information for (no rebuild)
+        required: true
 
 permissions:
   contents: write
 
 jobs:
   build:
+    if: github.event_name == 'push'
     strategy:
       fail-fast: false
       matrix:
@@ -61,12 +67,17 @@ jobs:
           prerelease: false
           args: ${{ matrix.args }}
 
-  # Give every installer a name that says which system it is for, and write the notes.
+  # Give every installer a name that says which system it is for, write the notes,
+  # and make the AppImage updatable with AppImageUpdate.
   name-files:
     needs: build
-    runs-on: ubuntu-latest
+    if: always() && (needs.build.result == 'success' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-22.04
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
-      - run: bash scripts/release-names.sh "${{ github.repository }}" "${{ github.ref_name }}"
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: bash scripts/release-names.sh "${{ github.repository }}" "$TAG"
+      - run: sudo apt-get update && sudo apt-get install -y zsync
+      - run: bash scripts/appimage-update.sh "${{ github.repository }}" "$TAG"

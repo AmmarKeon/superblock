@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import type { Summary } from "../lib/api";
-import { bytes, compact, int, pct } from "../lib/format";
+import { bytes, compact, int, pct, plural } from "../lib/format";
 import { CATS } from "../lib/palette";
-import { useShown, useUi, type WidgetDef } from "../lib/ui";
+import { useShownLevel, useUi, type WidgetDef } from "../lib/ui";
 import { HBars } from "../charts/HBars";
 import { ExtScatter } from "../charts/svg";
 import { CatLegend } from "../components/ToggleLegend";
@@ -14,8 +14,11 @@ export const TYPES_WIDGETS: WidgetDef[] = [
   { id: "table", label: "Top extensions", group: "Tables" },
 ];
 
+/** Widgets shown in Essentials mode. The scatter plot stays under All. */
+const TYPES_ESSENTIALS = ["categories", "table"];
+
 export function Types({ summary: s }: { summary: Summary; scanId: number }) {
-  const shown = useShown("types");
+  const shown = useShownLevel("types", TYPES_ESSENTIALS);
   const { hiddenCats } = useUi();
   const [by, setBy] = useState<"bytes" | "files">("bytes");
   const visible = (cat: number) => !hiddenCats.includes(cat);
@@ -32,7 +35,10 @@ export function Types({ summary: s }: { summary: Summary; scanId: number }) {
       {shown("categories") && (
         <section className={`panel ${wide ? "span-5" : "span-12"}`}>
           <div className="panel-head">
-            <h2>By category</h2>
+            <div>
+              <h2>By category</h2>
+              <p className="panel-sub">Every file belongs to one category by its extension. Switch between size and count to spot swarms of tiny files.</p>
+            </div>
             <SegmentedControl label="Measure" size="sm" value={by} onChange={(v) => setBy(v as "bytes" | "files")}>
               <SegmentedControlItem value="bytes" label="Size" />
               <SegmentedControlItem value="files" label="Count" />
@@ -46,7 +52,7 @@ export function Types({ summary: s }: { summary: Summary; scanId: number }) {
               <b>{compact(shownFiles)}</b> files
             </span>
             <span>
-              <b>{bytes(shownBytes / Math.max(1, shownFiles))}</b> average
+              <b>{shownFiles ? bytes(shownBytes / shownFiles) : "–"}</b> average
             </span>
           </div>
           <HBars
@@ -74,10 +80,13 @@ export function Types({ summary: s }: { summary: Summary; scanId: number }) {
       {shown("scatter") && (
         <section className={`panel ${wide ? "span-7" : "span-12"}`}>
           <div className="panel-head">
-            <h2>Extensions: count against size</h2>
+            <div>
+              <h2>Extensions: count against size</h2>
+              <p className="panel-sub">Top-left means a few huge files; bottom-right means swarms of tiny ones. Diagonal lines mark equal average file size.</p>
+            </div>
             <div className="head-figs num">
               <span>
-                <b>{int(s.ext_count)}</b> extensions
+                <b>{plural(s.ext_count, "extension")}</b>
               </span>
             </div>
           </div>
@@ -88,24 +97,28 @@ export function Types({ summary: s }: { summary: Summary; scanId: number }) {
       {shown("table") && (
         <section className="panel span-12">
           <div className="panel-head">
-            <h2>Top extensions</h2>
+            <div>
+              <h2>Top extensions</h2>
+              <p className="panel-sub">The biggest extensions by bytes, after hiding switched-off categories.</p>
+            </div>
           </div>
           <div className="table-wrap">
             <table className="table">
+              <caption className="visually-hidden">Biggest file extensions by total size</caption>
               <thead>
                 <tr>
-                  <th>Extension</th>
-                  <th style={{ textAlign: "left" }}>Category</th>
-                  <th>Size</th>
-                  <th>Share</th>
-                  <th>Files</th>
-                  <th>Average file</th>
+                  <th scope="col">Extension</th>
+                  <th scope="col" style={{ textAlign: "left" }}>Category</th>
+                  <th scope="col">Size</th>
+                  <th scope="col">Share</th>
+                  <th scope="col">Files</th>
+                  <th scope="col">Average file</th>
                 </tr>
               </thead>
               <tbody>
                 {exts.slice(0, 40).map((e) => (
                   <tr key={e.ext}>
-                    <td>{e.ext ? `.${e.ext}` : <span className="faint">none</span>}</td>
+                    <td style={{ maxWidth: "24ch", overflow: "hidden", textOverflow: "ellipsis" }} title={e.ext ? `.${e.ext}` : "No extension"}>{e.ext ? `.${e.ext}` : <span className="faint">none</span>}</td>
                     <td style={{ textAlign: "left" }}>
                       <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
                         <i className="swatch" style={{ background: CATS[e.cat].color }} />

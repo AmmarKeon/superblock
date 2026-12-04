@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { api, type FolderRow, type Summary } from "../lib/api";
-import { bytes, compact, int, pct, pctOf } from "../lib/format";
+import { bytes, compact, int, pct, pctOf, plural } from "../lib/format";
 import { CATS } from "../lib/palette";
-import { useShown, useUi, type WidgetDef } from "../lib/ui";
+import { useUi, useShownLevel, type WidgetDef } from "../lib/ui";
 import { SegBar, type Seg } from "../charts/SegBar";
 import { HBars, SkelBars } from "../charts/HBars";
 import { Pareto, Timeline } from "../charts/svg";
@@ -30,6 +30,21 @@ export const OVERVIEW_WIDGETS: WidgetDef[] = [
   { id: "n-skipped", label: "Skipped folders", group: "Numbers" },
 ];
 
+/** Widgets shown in Essentials mode. Everything else appears under All. */
+const OVERVIEW_ESSENTIALS = [
+  "composition",
+  "hotspots",
+  "n-scanned",
+  "n-files",
+  "n-folders",
+  "n-old",
+  "n-dormant",
+  "n-cloud",
+  "n-hidden",
+  "n-double",
+  "n-skipped",
+];
+
 export function Fig({ label, value, sub, title }: { label: string; value: string; sub?: string; title?: string }) {
   const m = /^(\S+) (B|KB|MB|GB|TB|PB)$/.exec(value);
   const [v, u] = m ? [m[1], m[2]] : [value, ""];
@@ -45,8 +60,8 @@ export function Fig({ label, value, sub, title }: { label: string; value: string
   );
 }
 
-export function Overview({ summary: s, onOpen }: { summary: Summary; onOpen: () => void }) {
-  const shown = useShown("overview");
+export function Overview({ summary: s, onGo }: { summary: Summary; onGo: (tab: string) => void }) {
+  const shown = useShownLevel("overview", OVERVIEW_ESSENTIALS);
   const { hiddenCats } = useUi();
   const [span, setSpan] = useState("120");
   const [hot, setHot] = useState<FolderRow[] | null>(null);
@@ -78,8 +93,8 @@ export function Overview({ summary: s, onOpen }: { summary: Summary; onOpen: () 
 
   const figs: [string, React.ReactNode][] = [
     ["n-scanned", <Fig label="Scanned" value={bytes(s.total)} sub={s.disk_total ? `${pct(s.total, s.disk_total)} of capacity` : undefined} />],
-    ["n-files", <Fig label="Files" value={compact(s.files)} sub={`${bytes(s.total / Math.max(1, s.files))} average`} />],
-    ["n-folders", <Fig label="Folders" value={compact(s.dirs)} sub={`${compact(s.files / Math.max(1, s.dirs))} files each`} />],
+    ["n-files", <Fig label="Files" value={compact(s.files)} sub={s.files ? `${bytes(s.total / s.files)} average` : "no files"} />],
+    ["n-folders", <Fig label="Folders" value={compact(s.dirs)} sub={s.dirs ? `${compact(s.files / s.dirs)} files each` : undefined} />],
     [
       "n-old",
       <Fig
@@ -94,19 +109,19 @@ export function Overview({ summary: s, onOpen }: { summary: Summary; onOpen: () 
       <Fig
         label="Dormant folders"
         value={bytes(s.dormant_bytes)}
-        sub={`${int(s.dormant_folders)} folders, nothing inside changed 1y+`}
+        sub={`${plural(s.dormant_folders, "folder")}, nothing inside changed 1y+`}
         title="Folders where no file anywhere inside was written in the last year."
       />,
     ],
     ["n-hotspots", <Fig label="Hotspots" value={int(s.hotspots)} sub="no child holds half" />],
-    ["n-exts", <Fig label="File extensions" value={int(s.ext_count)} />],
+    ["n-exts", <Fig label="File extensions" value={plural(s.ext_count, "extension")} />],
     ["n-empty", <Fig label="Empty folders" value={compact(s.empty_folders)} />],
-    ["n-cloud", <Fig label="Cloud-only files" value={bytes(s.cloud_bytes)} sub={`${int(s.cloud_files)} placeholders`} />],
-    ...(hidden > 0 ? ([["n-hidden", <Fig label="Not visible to the scan" value={bytes(hidden)} sub={`${int(s.denied)} folders not readable`} />]] as [string, React.ReactNode][]) : []),
+    ["n-cloud", <Fig label="Cloud-only files" value={bytes(s.cloud_bytes)} sub={plural(s.cloud_files, "placeholder")} />],
+    ...(hidden > 0 ? ([["n-hidden", <Fig label="Not visible to the scan" value={bytes(hidden)} sub={plural(s.denied, "folder") + " not readable"} />]] as [string, React.ReactNode][]) : []),
     ...(double > 0
       ? ([["n-double", <Fig label="Counted more than once" value={bytes(double)} sub="hard-linked files" title="Hard-linked files (common in Windows system folders) are counted once per link." />]] as [string, React.ReactNode][])
       : []),
-    ...(s.excluded.length ? ([["n-skipped", <Fig label="Skipped folders" value={int(s.excluded.length)} />]] as [string, React.ReactNode][]) : []),
+    ...(s.excluded.length ? ([["n-skipped", <Fig label="Skipped folders" value={plural(s.excluded.length, "folder")} />]] as [string, React.ReactNode][]) : []),
   ];
   const visibleFigs = figs.filter(([id]) => shown(id));
   const maxDepth = s.depth.reduce((best, d, i, arr) => (d.bytes > arr[best].bytes ? i : best), 0);
@@ -116,7 +131,10 @@ export function Overview({ summary: s, onOpen }: { summary: Summary; onOpen: () 
       {shown("composition") && (
         <section className="panel span-12">
           <div className="panel-head">
-            <h2>Composition</h2>
+            <div>
+              <h2>Composition</h2>
+              <p className="panel-sub">What kinds of files use space. Switch a type off to see the rest without it.</p>
+            </div>
             <div className="head-figs num">
               <span>
                 <b>{bytes(visibleBytes)}</b> shown
@@ -126,6 +144,11 @@ export function Overview({ summary: s, onOpen }: { summary: Summary; onOpen: () 
               </span>
               <span>
                 <b>{compact(visibleFiles)}</b> files
+              </span>
+              <span>
+                <button className="link-btn" style={{ fontSize: 13 }} onClick={() => onGo("types")}>
+                  Full breakdown
+                </button>
               </span>
             </div>
           </div>
@@ -159,13 +182,22 @@ export function Overview({ summary: s, onOpen }: { summary: Summary; onOpen: () 
               <div key={id}>{node}</div>
             ))}
           </div>
+          <p className="panel-sub" style={{ marginTop: 16 }}>
+            Old files are unchanged for over a year, even inside busy folders. Dormant folders had nothing inside changed for a year — the safest bets to archive.{" "}
+            <button className="link-btn" style={{ fontSize: "inherit" }} onClick={() => onGo("age")}>
+              What changed and what didn’t, in Age
+            </button>
+          </p>
         </section>
       )}
 
       {shown("timeline") && (
         <section className="panel span-12">
           <div className="panel-head">
-            <h2>Last modified by month</h2>
+            <div>
+              <h2>Last modified by month</h2>
+              <p className="panel-sub">When your data was last written. Tall bars mark big installs, copies or backups.</p>
+            </div>
             <SegmentedControl label="Time span" size="sm" value={span} onChange={setSpan}>
               <SegmentedControlItem value="24" label="2y" />
               <SegmentedControlItem value="60" label="5y" />
@@ -180,7 +212,10 @@ export function Overview({ summary: s, onOpen }: { summary: Summary; onOpen: () 
       {shown("pareto") && (
         <section className={`panel ${shown("hotspots") ? "span-7" : "span-12"}`}>
           <div className="panel-head">
-            <h2>Concentration</h2>
+            <div>
+              <h2>Concentration</h2>
+              <p className="panel-sub">How few folders hold most of the bytes. A steep climb is good news: a handful of places hold almost everything.</p>
+            </div>
             <div className="head-figs num">
               {[50, 80, 99].map((t, i) => (
                 <span key={t} title={`Share of folders holding ${t}% of bytes`}>
@@ -196,8 +231,11 @@ export function Overview({ summary: s, onOpen }: { summary: Summary; onOpen: () 
       {shown("hotspots") && (
         <section className={`panel ${shown("pareto") ? "span-5" : "span-12"}`}>
           <div className="panel-head">
-            <h2>Biggest hotspots</h2>
-            <button className="link-btn" style={{ fontSize: 13 }} onClick={onOpen}>
+            <div>
+              <h2>Biggest hotspots</h2>
+              <p className="panel-sub">Where space actually lives, skipping parent chains. Start here if you need room fast.</p>
+            </div>
+            <button className="link-btn" style={{ fontSize: 13 }} onClick={() => onGo("folders")}>
               See all
             </button>
           </div>
@@ -220,7 +258,10 @@ export function Overview({ summary: s, onOpen }: { summary: Summary; onOpen: () 
       {shown("depth") && (
         <section className="panel span-12">
           <div className="panel-head">
-            <h2>Bytes by depth</h2>
+            <div>
+              <h2>Bytes by depth</h2>
+              <p className="panel-sub">Which level of the folder tree holds files directly. Shallow peaks mean big files near the top; deep peaks mean nested data.</p>
+            </div>
             <div className="head-figs num">
               <span>
                 peak at depth <b>{maxDepth}</b>

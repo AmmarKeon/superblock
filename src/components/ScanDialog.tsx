@@ -90,6 +90,7 @@ export function ScanDialog({
           <h3 className="sub-h">
             Skip these folders <span className="num faint">{int(exclude.length)}</span>
           </h3>
+          <p className="panel-sub" style={{ marginBottom: 8 }}>Changes save automatically, even if you press Cancel.</p>
           {exclude.length === 0 ? (
             <div className="exclude-empty">
               <Art figure={Drawer} width={64} play={false} label="An empty drawer" plate="var(--raised)" />
@@ -117,7 +118,7 @@ export function ScanDialog({
         </div>
 
         <div className="dialog-actions">
-          <Button label="Cancel" variant="secondary" onClick={onClose} />
+          <Button label="Cancel" variant="secondary" type="button" onClick={onClose} />
           <Button ref={scanRef} label="Scan" variant="primary" type="submit" />
         </div>
       </form>

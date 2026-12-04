@@ -23,7 +23,7 @@ pub fn category(ext: &str) -> usize {
         "zip" | "rar" | "7z" | "tar" | "gz" | "tgz" | "bz2" | "xz" | "zst" | "iso" | "img" | "vhd" | "vhdx" | "vmdk" | "vdi" | "qcow2" | "wim" | "esd" | "dmg" | "lz4" | "nupkg" | "crate" | "whl" => 3,
         "mp3" | "wav" | "flac" | "aac" | "ogg" | "opus" | "m4a" | "wma" | "aiff" | "aif" | "mid" | "midi" | "als" | "flp" | "wem" | "bnk" | "fsb" => 4,
         "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "odt" | "ods" | "odp" | "txt" | "rtf" | "md" | "epub" | "mobi" | "csv" | "pages" | "numbers" | "key" | "one" | "pst" | "ost" | "eml" | "msg" | "tex" => 5,
-        "rs" | "js" | "mjs" | "cjs" | "jsx" | "tsx" | "py" | "pyc" | "pyd" | "java" | "class" | "jar" | "c" | "h" | "cpp" | "hpp" | "cc" | "cs" | "go" | "rb" | "php" | "html" | "css" | "scss" | "json" | "yaml" | "yml" | "toml" | "xml" | "sql" | "sqlite" | "db" | "lib" | "a" | "o" | "obj_" | "pdb" | "rlib" | "rmeta" | "wasm" | "map" | "lock" | "kt" | "swift" | "dart" | "lua" | "sh" | "ps1" | "bat" | "ipynb" | "idx" | "pack" => 6,
+        "rs" | "js" | "mjs" | "cjs" | "jsx" | "tsx" | "py" | "pyc" | "pyd" | "java" | "class" | "jar" | "c" | "h" | "cpp" | "hpp" | "cc" | "cs" | "go" | "rb" | "php" | "html" | "css" | "scss" | "json" | "yaml" | "yml" | "toml" | "xml" | "sql" | "sqlite" | "db" | "lib" | "a" | "o" | "pdb" | "rlib" | "rmeta" | "wasm" | "map" | "lock" | "kt" | "swift" | "dart" | "lua" | "sh" | "ps1" | "bat" | "ipynb" | "idx" | "pack" => 6,
         "tmp" | "temp" | "log" | "etl" | "dmp" | "mdmp" | "bak" | "old" | "cache" | "crdownload" | "part" | "partial" | "download" | "evtx" | "blf" | "regtrans-ms" | "thumbcache" | "chk" | "swp" | "edb" | "jfm" => 7,
         _ => 8,
     }

@@ -7,6 +7,14 @@ on:
   pull_request:
 
 jobs:
+  # The AppStream file is what Linux software centres and the AppImage catalog show.
+  appstream:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y appstream
+      - run: appstreamcli validate --no-net --explain src-tauri/linux/*.metainfo.xml
+
   check:
     strategy:
       fail-fast: false
