@@ -500,7 +500,12 @@ fn data_for_path(a: &PathArgs) -> Result<(Data, u32), Fail> {
     match &a.from {
         Some(f) => {
             let d = from_file(f)?;
-            let id = find_node(&d.scan, &a.path).ok_or_else(|| Fail::not_found(format!("{} is not in the saved scan", a.path)))?;
+            // The scan stored canonical paths (macOS /private/var, Windows long names), so if
+            // the path as typed isn't there, try its canonical form. Exact text comes first so
+            // a saved scan still answers for a drive that is no longer plugged in.
+            let id = find_node(&d.scan, &a.path)
+                .or_else(|| existing_dir(&a.path).ok().and_then(|c| find_node(&d.scan, &c)))
+                .ok_or_else(|| Fail::not_found(format!("{} is not in the saved scan", a.path)))?;
             Ok((d, id))
         }
         None => Ok((live(std::slice::from_ref(&a.path), &a.skip, a.progress)?, 0)),
