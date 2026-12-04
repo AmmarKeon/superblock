@@ -124,6 +124,50 @@ pub struct Scan {
     pub denied: u64,
     pub scanned_at: i64,
     pub duration_ms: u64,
+    /// Every file of at least `index_min` bytes, for finding duplicates. Kept for the session.
+    pub files: Vec<FileEntry>,
+    pub index_min: u64,
+}
+
+/// Files below this size stay out of the file index unless the scan asks otherwise.
+pub const DEFAULT_INDEX_MIN: u64 = 1 << 20;
+
+/// What a scan collects besides folder totals.
+#[derive(Clone, Copy)]
+pub struct Options {
+    /// Smallest file kept in the file index (`Scan::files`).
+    pub index_min: u64,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self { index_min: DEFAULT_INDEX_MIN }
+    }
+}
+
+/// One file in the scan's file index.
+#[derive(Clone, Debug)]
+pub struct FileEntry {
+    /// The folder it sits in.
+    pub node: u32,
+    pub name: Box<str>,
+    pub size: u64,
+    /// Last write time, seconds since the Unix epoch.
+    pub mtime: i64,
+    /// File ID (Windows, 0 on FAT) or inode (macOS, Linux). Same ID in one drive = same file.
+    pub file_id: u128,
+    /// A cloud-only placeholder: listed, never read.
+    pub cloud: bool,
+    /// The system reports more than one hard link (macOS, Linux). Not counted again in sizes.
+    pub multi_link: bool,
+}
+
+/// The lower-cased extension the scanner files a name under ("" when none).
+pub fn ext_of(name: &str) -> String {
+    match name.rfind('.') {
+        Some(i) if i > 0 && name.len() - i <= 16 => name[i + 1..].to_ascii_lowercase(),
+        _ => String::new(),
+    }
 }
 
 /// What every worker accumulates locally and merges once per directory.
@@ -144,24 +188,27 @@ struct Ctx<'a> {
     exclude: HashSet<String>,
     /// Mount table for this scan, read once: workers borrow it, they never lock.
     fs: fsys::Devices,
+    index_min: u64,
 }
 
 struct Tree {
     node: Node,
     kids: Vec<Tree>,
+    /// This folder's files for the file index; `node` is filled in when flattening.
+    files: Vec<FileEntry>,
 }
 
 fn walk(ctx: &Ctx, path: &str, name: String, depth: u16, dev: u64) -> Tree {
     let mut node = Node { name, depth, ..Default::default() };
     if ctx.progress.cancel.load(Relaxed) {
-        return Tree { node, kids: Vec::new() };
+        return Tree { node, kids: Vec::new(), files: Vec::new() };
     }
     let entries = match ctx.fs.list_dir(path, dev) {
         Ok(e) => e,
         Err(_) => {
             node.denied = true;
             ctx.progress.denied.fetch_add(1, Relaxed);
-            return Tree { node, kids: Vec::new() };
+            return Tree { node, kids: Vec::new(), files: Vec::new() };
         }
     };
 
@@ -171,8 +218,21 @@ fn walk(ctx: &Ctx, path: &str, name: String, depth: u16, dev: u64) -> Tree {
     let mut local_older = 0u64;
     let mut local_age_cat = [[0u64; CATS]; AGES];
     let (mut cloud_b, mut cloud_n) = (0u64, 0u64);
+    let mut files = Vec::new();
 
     for e in entries {
+        if matches!(e.kind, EntryKind::File | EntryKind::Cloud) && e.size > 0 && e.size >= ctx.index_min {
+            // Every link of a hard-linked file goes in, so duplicate finding can tell them apart.
+            files.push(FileEntry {
+                node: 0,
+                name: e.name.as_str().into(),
+                size: e.size,
+                mtime: e.mtime,
+                file_id: e.file_id,
+                cloud: e.kind == EntryKind::Cloud,
+                multi_link: e.hardlink.is_some(),
+            });
+        }
         match e.kind {
             EntryKind::Dir => {
                 subdirs.push(e.name);
@@ -191,13 +251,9 @@ fn walk(ctx: &Ctx, path: &str, name: String, depth: u16, dev: u64) -> Tree {
                 continue; // another link to this file was already counted
             }
         }
-        let ext = match e.name.rfind('.') {
-            Some(i) if i > 0 && e.name.len() - i <= 16 => e.name[i + 1..].to_ascii_lowercase(),
-            _ => String::new(),
-        };
+        let ext = ext_of(&e.name);
         let cat = category(&ext);
-        let days = ((ctx.now - e.mtime) / 86_400).max(0);
-        let age = age_bucket(days);
+        let age = age_of(ctx.now, e.mtime);
 
         node.own_size += e.size;
         node.own_files += 1;
@@ -206,8 +262,7 @@ fn walk(ctx: &Ctx, path: &str, name: String, depth: u16, dev: u64) -> Tree {
         node.newest = node.newest.max(e.mtime);
         local_age_cat[age][cat] += e.size;
 
-        let (y, m) = civil(e.mtime.div_euclid(86_400));
-        let months_ago = (ctx.now_month - (y * 12 + m - 1)).max(0) as usize;
+        let months_ago = months_ago(ctx.now_month, e.mtime);
         if months_ago < MONTHS {
             local_months.push((months_ago, e.size));
         } else {
@@ -271,18 +326,19 @@ fn walk(ctx: &Ctx, path: &str, name: String, depth: u16, dev: u64) -> Tree {
     node.size = node.own_size;
     node.files = node.own_files as u64;
     absorb(&mut node, &kids);
-    Tree { node, kids }
+    Tree { node, kids, files }
 }
 
-fn flatten(tree: Tree, parent: u32, out: &mut Vec<Node>) -> u32 {
+fn flatten(tree: Tree, parent: u32, out: &mut Vec<Node>, index: &mut Vec<FileEntry>) -> u32 {
     let idx = out.len() as u32;
-    let Tree { mut node, mut kids } = tree;
+    let Tree { mut node, mut kids, files } = tree;
     node.parent = parent;
     kids.sort_unstable_by(|a, b| b.node.size.cmp(&a.node.size));
     out.push(node);
+    index.extend(files.into_iter().map(|f| FileEntry { node: idx, ..f }));
     let mut child_ids = Vec::with_capacity(kids.len());
     for k in kids {
-        child_ids.push(flatten(k, idx, out));
+        child_ids.push(flatten(k, idx, out, index));
     }
     out[idx as usize].children = child_ids;
     out[idx as usize].span = out.len() as u32 - idx;
@@ -308,6 +364,22 @@ fn absorb(node: &mut Node, kids: &[Tree]) {
 
 pub const ALL_DRIVES: &str = "All drives";
 
+/// Age bucket of a file last written at `mtime`, seen from `now`.
+fn age_of(now: i64, mtime: i64) -> usize {
+    age_bucket(((now - mtime) / 86_400).max(0))
+}
+
+/// The month index (year * 12 + month - 1) of a Unix time.
+fn month_of(t: i64) -> i64 {
+    let (y, m) = civil(t.div_euclid(86_400));
+    y * 12 + m - 1
+}
+
+/// How many months before `now_month` a file last written at `mtime` falls.
+fn months_ago(now_month: i64, mtime: i64) -> usize {
+    (now_month - month_of(mtime)).max(0) as usize
+}
+
 /// Walks `roots`, measuring every age and month bucket from now.
 pub fn run(roots: &[String], exclude: &[String], progress: &Progress) -> Scan {
     run_at(roots, exclude, progress, now_unix())
@@ -317,11 +389,16 @@ pub fn run(roots: &[String], exclude: &[String], progress: &Progress) -> Scan {
 /// measured from. A second walk of an already-scanned folder (the trash tally)
 /// passes the scan's own `scanned_at`, so its buckets line up with the scan's.
 pub fn run_at(roots: &[String], exclude: &[String], progress: &Progress, now: i64) -> Scan {
+    run_with(roots, exclude, progress, Options::default(), now)
+}
+
+/// The full form: also says how small a file the file index keeps.
+pub fn run_with(roots: &[String], exclude: &[String], progress: &Progress, opts: Options, now: i64) -> Scan {
     let started = std::time::Instant::now();
-    let (y, m) = civil(now.div_euclid(86_400));
     let ctx = Ctx {
         now,
-        now_month: y * 12 + m - 1,
+        now_month: month_of(now),
+        index_min: opts.index_min.max(1),
         progress,
         g: Globals {
             exts: Mutex::new(HashMap::new()),
@@ -354,13 +431,15 @@ pub fn run_at(roots: &[String], exclude: &[String], progress: &Progress, now: i6
             kids.retain(|k| !k.node.denied || k.node.size > 0);
             let mut node = Node { name: ALL_DRIVES.to_string(), ..Default::default() };
             absorb(&mut node, &kids);
-            Tree { node, kids }
+            Tree { node, kids, files: Vec::new() }
         }
     });
     let root = if roots.len() == 1 { roots[0].clone() } else { ALL_DRIVES.to_string() };
 
     let mut nodes = Vec::with_capacity(progress.dirs.load(Relaxed) as usize + 1);
-    flatten(tree, u32::MAX, &mut nodes);
+    let mut files = Vec::new();
+    flatten(tree, u32::MAX, &mut nodes, &mut files);
+    files.shrink_to_fit();
 
     let g = ctx.g;
     let (months, months_older) = g.months.into_inner();
@@ -379,6 +458,8 @@ pub fn run_at(roots: &[String], exclude: &[String], progress: &Progress, now: i6
         denied: progress.denied.load(Relaxed),
         scanned_at: now,
         duration_ms: started.elapsed().as_millis() as u64,
+        files,
+        index_min: ctx.index_min,
     }
 }
 
@@ -420,6 +501,7 @@ impl Scan {
         for i in id as usize..(id + n.span) as usize {
             self.nodes[i].removed = true;
         }
+        self.files.retain(|f| f.node < id || f.node >= id + n.span);
         let mut p = n.parent;
         let mut first = true;
         while p != u32::MAX {
@@ -498,6 +580,81 @@ impl Scan {
     pub fn comparable_tally(scanned: u64, on_disk: u64) -> bool {
         scanned == 0 || scanned.abs_diff(on_disk) * 20 <= scanned
     }
+
+    /// Takes a file out of the file index only, leaving every total alone. For another
+    /// name of a file whose size the scan already counted once (a hard link on macOS or Linux).
+    pub fn forget_file(&mut self, node: u32, name: &str) {
+        self.files.retain(|f| !(f.node == node && &*f.name == name));
+    }
+
+    /// The full path of a file in the index.
+    pub fn file_path(&self, f: &FileEntry) -> String {
+        let mut p = self.path_of(f.node);
+        if !p.ends_with(SEP) {
+            p.push(SEP);
+        }
+        p.push_str(&f.name);
+        p
+    }
+
+    /// Takes one file out of the scan after it was moved to the trash: its size comes
+    /// off its folder and every folder above, and off the file-type, age and timeline
+    /// totals, so every tab updates without a rescan. Only files in the file index can
+    /// be removed this way. Returns the entry, or None when it isn't in the index.
+    pub fn remove_file(&mut self, node: u32, name: &str) -> Option<FileEntry> {
+        let i = self.files.iter().position(|f| f.node == node && &*f.name == name)?;
+        let f = self.files.remove(i);
+        if (node as usize) >= self.nodes.len() || self.nodes[node as usize].removed {
+            return Some(f);
+        }
+        if f.cloud {
+            self.cloud_bytes = self.cloud_bytes.saturating_sub(f.size);
+            self.cloud_files = self.cloud_files.saturating_sub(1);
+            return Some(f);
+        }
+        let ext = ext_of(&f.name);
+        let cat = category(&ext);
+        // Bucket the file the way the scan did: by age at scan time.
+        let age = age_of(self.scanned_at, f.mtime);
+        if let Some(s) = self.exts.get_mut(&ext) {
+            s.bytes = s.bytes.saturating_sub(f.size);
+            s.count = s.count.saturating_sub(1);
+            if s.count == 0 {
+                self.exts.remove(&ext);
+            }
+        }
+        self.age_cat[age][cat] = self.age_cat[age][cat].saturating_sub(f.size);
+        let ago = months_ago(month_of(self.scanned_at), f.mtime);
+        match self.months.get_mut(ago) {
+            Some(m) => *m = m.saturating_sub(f.size),
+            None => self.months_older = self.months_older.saturating_sub(f.size),
+        }
+
+        let own = &mut self.nodes[node as usize];
+        own.own_size = own.own_size.saturating_sub(f.size);
+        own.own_files = own.own_files.saturating_sub(1);
+        let mut p = node;
+        while p != u32::MAX {
+            let a = &mut self.nodes[p as usize];
+            a.size = a.size.saturating_sub(f.size);
+            a.files = a.files.saturating_sub(1);
+            a.age[age] = a.age[age].saturating_sub(f.size);
+            a.cat[cat] = a.cat[cat].saturating_sub(f.size);
+            p = a.parent;
+        }
+        // Every folder on the way up shrank: keep each one's place among its siblings.
+        let mut p = node;
+        while p != u32::MAX {
+            let parent = self.nodes[p as usize].parent;
+            if parent != u32::MAX {
+                let mut kids = std::mem::take(&mut self.nodes[parent as usize].children);
+                kids.sort_unstable_by(|&a, &b| self.nodes[b as usize].size.cmp(&self.nodes[a as usize].size));
+                self.nodes[parent as usize].children = kids;
+            }
+            p = parent;
+        }
+        Some(f)
+    }
 }
 
 #[cfg(test)]
@@ -527,6 +684,8 @@ mod tests {
             denied: 0,
             scanned_at: 0,
             duration_ms: 0,
+            files: Vec::new(),
+            index_min: 0,
         }
     }
 
@@ -579,5 +738,113 @@ mod tests {
         assert_eq!(parent.months[0], 0);
         assert_eq!(parent.age_cat[2][4], 0);
         assert_eq!(parent.months_older, 0);
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod testkit {
+    use super::*;
+    use std::path::{Path, PathBuf};
+
+    /// A fresh folder under the system temp folder, removed when dropped.
+    pub(crate) struct TempTree(pub PathBuf);
+
+    impl TempTree {
+        pub(crate) fn new(tag: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("superblock-{tag}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+
+        pub(crate) fn file(&self, rel: &str, bytes: &[u8]) -> PathBuf {
+            let p = self.0.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, bytes).unwrap();
+            p
+        }
+
+        pub(crate) fn path(&self) -> String {
+            self.0.to_string_lossy().into_owned()
+        }
+
+        pub(crate) fn scan(&self, index_min: u64) -> Scan {
+            run_with(&[self.path()], &[], &Progress::new(), Options { index_min }, now_unix())
+        }
+    }
+
+    impl Drop for TempTree {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn node_named(s: &Scan, name: &str) -> u32 {
+        s.nodes.iter().position(|n| n.name == name).unwrap() as u32
+    }
+
+    #[test]
+    fn file_index_keeps_files_at_or_above_the_threshold() {
+        let t = TempTree::new("index");
+        t.file("a/big.mp4", &vec![7u8; 3000]);
+        t.file("a/small.txt", &vec![1u8; 10]);
+        t.file("b/c/mid.zip", &vec![2u8; 2000]);
+        t.file("empty.bin", b"");
+        let s = t.scan(2000);
+        let mut names: Vec<_> = s.files.iter().map(|f| f.name.to_string()).collect();
+        names.sort();
+        assert_eq!(names, ["big.mp4", "mid.zip"]);
+        let big = s.files.iter().find(|f| &*f.name == "big.mp4").unwrap();
+        assert_eq!(s.nodes[big.node as usize].name, "a");
+        assert_eq!(s.file_path(big), Path::new(&t.path()).join("a").join("big.mp4").to_string_lossy());
+        assert_eq!(big.size, 3000);
+        assert!(big.file_id != 0 || cfg!(windows), "inode known on unix");
+    }
+
+    #[test]
+    fn removing_a_folder_prunes_its_index_entries() {
+        let t = TempTree::new("index-remove");
+        t.file("a/x.bin", &vec![1u8; 100]);
+        t.file("a/deep/y.bin", &vec![1u8; 100]);
+        t.file("b/z.bin", &vec![1u8; 100]);
+        let mut s = t.scan(1);
+        assert_eq!(s.files.len(), 3);
+        let a = node_named(&s, "a");
+        s.remove(a);
+        assert_eq!(s.files.iter().map(|f| &*f.name).collect::<Vec<_>>(), ["z.bin"]);
+    }
+
+    #[test]
+    fn removing_one_file_updates_every_total() {
+        let t = TempTree::new("remove-file");
+        t.file("a/deep/movie.mp4", &vec![1u8; 5000]);
+        t.file("a/deep/keep.mp4", &vec![1u8; 100]);
+        t.file("b/notes.txt", &vec![1u8; 3000]);
+        let mut s = t.scan(1);
+        let deep = node_named(&s, "deep");
+        let a = node_named(&s, "a");
+        let before_root = s.nodes[0].size;
+        let video = category("mp4");
+        let before_cat = s.nodes[0].cat[video];
+        let before_ext = s.exts["mp4"].clone();
+        let age_total: u64 = s.age_cat.iter().map(|r| r.iter().sum::<u64>()).sum();
+        let months_total: u64 = s.months.iter().sum::<u64>() + s.months_older;
+
+        let gone = s.remove_file(deep, "movie.mp4").expect("in the index");
+        assert_eq!(gone.size, 5000);
+        assert_eq!(s.nodes[0].size, before_root - 5000);
+        assert_eq!(s.nodes[a as usize].size, 100);
+        assert_eq!(s.nodes[deep as usize].own_size, 100);
+        assert_eq!(s.nodes[deep as usize].own_files, 1);
+        assert_eq!(s.nodes[0].files, 2);
+        assert_eq!(s.nodes[0].cat[video], before_cat - 5000);
+        assert_eq!(s.exts["mp4"].bytes, before_ext.bytes - 5000);
+        assert_eq!(s.exts["mp4"].count, before_ext.count - 1);
+        assert_eq!(s.age_cat.iter().map(|r| r.iter().sum::<u64>()).sum::<u64>(), age_total - 5000);
+        assert_eq!(s.months.iter().sum::<u64>() + s.months_older, months_total - 5000);
+        assert_eq!(s.nodes[0].age.iter().sum::<u64>(), s.nodes[0].size);
+        // b (3000) is now bigger than a (100): the root's children are re-sorted.
+        assert_eq!(s.nodes[s.nodes[0].children[0] as usize].name, "b");
+        assert!(s.remove_file(deep, "movie.mp4").is_none(), "only once");
     }
 }

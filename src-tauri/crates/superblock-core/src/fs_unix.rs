@@ -3,9 +3,25 @@
 #[cfg(target_os = "linux")]
 use std::collections::{HashMap, HashSet};
 use std::ffi::CString;
+use std::fs::File;
 use std::os::unix::fs::MetadataExt;
 
-use crate::fsys::{Drive, EntryKind, RawEntry};
+/// macOS "dataless" files: iCloud Drive and File Provider placeholders whose data is in the cloud.
+#[cfg(target_os = "macos")]
+const SF_DATALESS: u32 = 0x4000_0000;
+
+#[cfg(target_os = "macos")]
+fn is_dataless(md: &std::fs::Metadata) -> bool {
+    use std::os::macos::fs::MetadataExt as _;
+    md.st_flags() & SF_DATALESS != 0
+}
+
+#[cfg(not(target_os = "macos"))]
+fn is_dataless(_md: &std::fs::Metadata) -> bool {
+    false
+}
+
+use crate::fsys::{Drive, DriveProfile, EntryKind, RawEntry};
 
 /// The mount table for one scan: read once in `new`, then shared read-only by
 /// every rayon worker. It used to live in a global that `device_of` rebuilt on
@@ -59,7 +75,7 @@ fn list_dir(dir: &str, dev: u64, stores: &Stores) -> Result<Vec<RawEntry>, u32> 
                 EntryKind::Dir
             }
         } else if ft.is_file() {
-            EntryKind::File
+            if is_dataless(&md) { EntryKind::Cloud } else { EntryKind::File }
         } else {
             EntryKind::Skip
         };
@@ -69,6 +85,7 @@ fn list_dir(dir: &str, dev: u64, stores: &Stores) -> Result<Vec<RawEntry>, u32> 
             size: md.len(),
             mtime: md.mtime(),
             hardlink: (ft.is_file() && md.nlink() > 1).then(|| (md.dev(), md.ino())),
+            file_id: md.ino() as u128,
         });
     }
     Ok(out)
@@ -326,6 +343,108 @@ pub fn list_drives() -> Vec<Drive> {
             Some(Drive { root, label, fs, kind, total, free })
         })
         .collect()
+}
+
+// ---------------------------------------------------------------------------
+// Duplicate finding only (dupes.rs). The scanner itself never opens a file.
+
+/// Size, last-modified time (Unix seconds) and whether the file is a cloud placeholder,
+/// read from the file's metadata without opening it.
+pub fn file_stamp(path: &str) -> Option<(u64, i64, bool)> {
+    let md = std::fs::symlink_metadata(path).ok()?;
+    if !md.is_file() {
+        return None;
+    }
+    Some((md.len(), md.mtime(), is_dataless(&md)))
+}
+
+/// Opens a file read-only to compare its contents. On Linux it asks not to update the
+/// last-access time (`O_NOATIME`), which the kernel allows only for the file's owner;
+/// otherwise it quietly opens the normal way.
+pub fn open_for_hash(path: &str) -> std::io::Result<File> {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        match std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOATIME).open(path) {
+            Err(e) if e.raw_os_error() == Some(libc::EPERM) => {}
+            other => return other,
+        }
+    }
+    File::open(path)
+}
+
+/// APFS clone family: copies made with Finder's Duplicate or `cp -c` share their blocks
+/// and report the same clone ID, so keeping one of them frees nothing.
+#[cfg(target_os = "macos")]
+pub fn clone_id(path: &str) -> Option<u64> {
+    // From <sys/attr.h>, spelled out here because the libc crate does not export them all.
+    const ATTR_CMNEXT_CLONEID: u32 = 0x0000_0100;
+    const FSOPT_NOFOLLOW: u64 = 0x0000_0001;
+    const FSOPT_ATTR_CMN_EXTENDED: u64 = 0x0000_0020;
+    let c = CString::new(path).ok()?;
+    let mut list = libc::attrlist {
+        bitmapcount: libc::ATTR_BIT_MAP_COUNT,
+        reserved: 0,
+        commonattr: 0,
+        volattr: 0,
+        dirattr: 0,
+        fileattr: 0,
+        // With FSOPT_ATTR_CMN_EXTENDED this field holds the extended common attributes.
+        forkattr: ATTR_CMNEXT_CLONEID,
+    };
+    // A u32 length, then the attribute (packed on 4-byte boundaries).
+    let mut buf = [0u8; 32];
+    let rc = unsafe {
+        libc::getattrlist(
+            c.as_ptr(),
+            &mut list as *mut _ as *mut libc::c_void,
+            buf.as_mut_ptr() as *mut libc::c_void,
+            buf.len(),
+            FSOPT_NOFOLLOW | FSOPT_ATTR_CMN_EXTENDED,
+        )
+    };
+    if rc != 0 {
+        return None;
+    }
+    let len = u32::from_ne_bytes(buf[0..4].try_into().ok()?) as usize;
+    if len < 12 {
+        return None;
+    }
+    let id = u64::from_ne_bytes(buf[4..12].try_into().ok()?);
+    (id != 0).then_some(id)
+}
+
+/// Btrfs and XFS reflinks aren't detected; the Duplicates tab says so.
+#[cfg(not(target_os = "macos"))]
+pub fn clone_id(_path: &str) -> Option<u64> {
+    None
+}
+
+/// Which physical disk a drive lives on, and whether it spins (Linux reads sysfs;
+/// macOS reports each volume on its own, which suits its SSDs).
+pub fn drive_profile(root: &str) -> DriveProfile {
+    let dev = std_dev(root);
+    let fallback = DriveProfile { physical: format!("dev{dev}"), rotational: None };
+    #[cfg(target_os = "linux")]
+    {
+        linux_profile(dev).unwrap_or(fallback)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        fallback
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn linux_profile(dev: u64) -> Option<DriveProfile> {
+    // glibc's encoding of major and minor device numbers.
+    let major = ((dev >> 8) & 0xfff) | ((dev >> 32) & !0xfff);
+    let minor = (dev & 0xff) | ((dev >> 12) & !0xff);
+    let node = std::fs::canonicalize(format!("/sys/dev/block/{major}:{minor}")).ok()?;
+    // A partition's queue/ lives on its parent disk.
+    let disk = if node.join("queue").exists() { node } else { node.parent()?.to_path_buf() };
+    let rotational = std::fs::read_to_string(disk.join("queue/rotational")).ok().map(|s| s.trim() == "1");
+    Some(DriveProfile { physical: disk.to_string_lossy().into_owned(), rotational })
 }
 
 #[cfg(all(test, target_os = "linux"))]

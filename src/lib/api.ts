@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { readPref } from "./prefs";
 
 export type Drive = { root: string; label: string; fs: string; kind: string; total: number; free: number };
 
@@ -109,12 +110,84 @@ export type SourceProgress = {
 /** A target scanned since the app started; opening it again needs no rescan. */
 export type CachedScan = { key: string; scanned_at: number; duration_ms: number; total: number };
 
+/** The smallest file a scan remembers by name, so the Duplicates tab can compare it (Settings > Duplicates). */
+export const DUPE_MIN_KEY = "dupes-min";
+export const DEFAULT_DUPE_MIN = 1 << 20;
+export const DUPE_MIN_SIZES = [64 << 10, 1 << 20, 10 << 20, 100 << 20] as const;
+
+/** What a duplicate search at some minimum size would read. */
+export type DupeEstimate = { files: number; bytes: number; seconds: number; cloud_skipped: number; index_min: number; min_size: number };
+export type DupeProgress = {
+  /** 0 preparing, 1 first and last 64 KB, 2 whole files, 3 finishing. */
+  phase: number;
+  bytes_done: number;
+  bytes_total: number;
+  files_done: number;
+  files_total: number;
+  sets: number;
+  current: string;
+  elapsed_ms: number;
+};
+export type DupeTotals = {
+  files: number;
+  sets: number;
+  bytes: number;
+  reclaimable: number;
+  linked: number;
+  linked_bytes: number;
+  folders: number;
+  folder_reclaimable: number;
+};
+export type DupeOverview = {
+  partial: boolean;
+  min_size: number;
+  totals: DupeTotals;
+  by_cat: { cat: number; files: number; reclaimable: number }[];
+  drives: { root: string; files: number; extra: number }[];
+  matrix: number[][];
+  unreadable: number;
+  cloud_skipped: number;
+  bytes_read: number;
+  roots: string[];
+};
+export type DupeLoc = {
+  node: number;
+  name: string;
+  folder: string;
+  path: string;
+  root: number;
+  size: number;
+  mtime: number;
+  /** Other names or clones that share this copy's space. */
+  also: number;
+  also_kind: "link" | "clone" | null;
+};
+export type DupeSet = { id: number; name: string; size: number; copies: number; reclaimable: number; cat: number; drives: number[]; locs: DupeLoc[] };
+export type DupeSets = { rows: DupeSet[]; matched: number; matched_reclaimable: number };
+export type DupeSetQuery = { search?: string; cat?: number; drive?: number; min_size?: number; limit?: number };
+export type DupeFolder = { id: number; name: string; size: number; files: number; reclaimable: number; copies: { node: number; path: string; root: number }[] };
+export type DupeLinked = { name: string; size: number; locs: DupeLoc[] };
+export type DupeRule =
+  | { kind: "newest" }
+  | { kind: "oldest" }
+  | { kind: "shortest" }
+  | { kind: "drive"; root: number }
+  | { kind: "manual"; keep: Record<number, number> };
+export type DupePlanItem = { set: number; keep: number; moves: number[] };
+export type DupePlan = { rows: { item: DupePlanItem; name: string; size: number; keep: DupeLoc; moves: DupeLoc[] }[]; files: number; bytes: number; undecided: number };
+export type DupeApply = {
+  report: { moved_files: number; moved_bytes: number; skipped: { path: string; reason: string }[] };
+  summary: Summary;
+  overview: DupeOverview;
+};
+
 /** True inside the desktop app; false in a plain browser (`npm run dev`). */
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 const tauriApi = {
   drives: () => invoke<Drive[]>("list_drives"),
-  scan: (key: string, roots: string[], exclude: string[]) => invoke<void>("start_scan", { key, roots, exclude }),
+  scan: (key: string, roots: string[], exclude: string[]) =>
+    invoke<void>("start_scan", { key, roots, exclude, indexMin: readPref<number>(DUPE_MIN_KEY, DEFAULT_DUPE_MIN) }),
   /** Show a target scanned earlier this session. Null if it needs a scan. */
   open: (key: string) => invoke<Summary | null>("open_scan", { key }),
   cached: () => invoke<CachedScan[]>("cached_scans"),
@@ -132,6 +205,16 @@ const tauriApi = {
   sources: (within?: number, limit?: number) => invoke<SourceList>("sources", { within, limit }),
   sourceFiles: (domain: string, kind: SourceKind, within?: number, limit?: number) => invoke<SourceFile[]>("source_files", { domain, kind, within, limit }),
   sourceAddress: (folder: number, name: string) => invoke<string | null>("source_address", { folder, name }),
+  // Duplicates: the one feature that reads file contents, only when asked.
+  dupeEstimate: (minSize: number) => invoke<DupeEstimate>("duplicate_estimate", { minSize }),
+  dupeFind: (minSize: number) => invoke<void>("find_duplicates", { minSize }),
+  dupeCancel: () => invoke<void>("cancel_duplicates"),
+  dupeOverview: () => invoke<DupeOverview | null>("duplicates_overview"),
+  dupeSets: (query: DupeSetQuery) => invoke<DupeSets>("duplicate_sets", { query }),
+  dupeFolders: (limit: number) => invoke<DupeFolder[]>("duplicate_folders", { limit }),
+  dupeLinked: (limit: number) => invoke<DupeLinked[]>("duplicate_linked", { limit }),
+  dupePlan: (sets: number[], rule: DupeRule) => invoke<DupePlan>("duplicate_plan", { sets, rule }),
+  dupeApply: (items: DupePlanItem[]) => invoke<DupeApply>("duplicate_apply", { items }),
 };
 
 // The browser demo (lib/mock.ts, lib/demo.ts) loads on demand, so it never ships in the desktop app's startup code.
@@ -175,6 +258,24 @@ export function onSourcePass(handlers: { progress: (p: SourceProgress) => void; 
   const subs: Promise<UnlistenFn>[] = [
     listen<SourceProgress>("source-progress", (e) => handlers.progress(e.payload)),
     listen<SourceProgress>("source-done", (e) => handlers.done(e.payload)),
+  ];
+  return () => subs.forEach((p) => p.then((u) => u()));
+}
+
+/** Events of a duplicate search. `done` also arrives after a cancel, with `partial` set. */
+export function onDupes(handlers: { progress: (p: DupeProgress) => void; done: (o: DupeOverview) => void; failed: (message: string) => void }): () => void {
+  if (!inTauri) {
+    const offs = mock().then(({ mockListen }) => [
+      mockListen("dupes-progress", (p) => handlers.progress(p as DupeProgress)),
+      mockListen("dupes-done", (o) => handlers.done(o as DupeOverview)),
+      mockListen("dupes-failed", (m) => handlers.failed(String(m))),
+    ]);
+    return () => void offs.then((list) => list.forEach((o) => o()));
+  }
+  const subs: Promise<UnlistenFn>[] = [
+    listen<DupeProgress>("dupes-progress", (e) => handlers.progress(e.payload)),
+    listen<DupeOverview>("dupes-done", (e) => handlers.done(e.payload)),
+    listen<string>("dupes-failed", (e) => handlers.failed(e.payload)),
   ];
   return () => subs.forEach((p) => p.then((u) => u()));
 }

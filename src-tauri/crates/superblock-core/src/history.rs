@@ -250,6 +250,8 @@ mod tests {
             denied: 0,
             scanned_at: at,
             duration_ms: 0,
+            files: Vec::new(),
+            index_min: 0,
         }
     }
 
