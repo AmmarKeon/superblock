@@ -158,7 +158,7 @@ impl Default for Options {
 }
 
 /// One file in the scan's file index.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct FileEntry {
     /// The folder it sits in.
     pub node: u32,
