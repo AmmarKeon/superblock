@@ -8,6 +8,19 @@
 
 The interface, the tabs and the numbers work the same everywhere. What differs is how drives are found and listed.
 
+## Duplicates on each system
+
+| | Windows | macOS | Linux |
+|---|---|---|---|
+| Same file twice | Volume and 128-bit file ID | Device and inode | Device and inode |
+| Copy-on-write clones | ReFS clones are rare and shown as duplicates | APFS clones share blocks and are detected (`getattrlist`, clone ID), grouped as *shares space* | Btrfs and XFS reflinks are not detected; removing such a copy frees less than shown |
+| Cloud-only files | Offline and recall attributes: never read | Dataless files: never read | Not applicable |
+| Reading without side effects | Read data and attributes only, sharing read, write and delete | Nothing special | `O_NOATIME` when you own the file, else the normal open |
+| Spinning disk or SSD | Asked of the drive (seek-penalty query) | Each volume is treated as an SSD | Read from `/sys/block/*/queue/rotational` (a btrfs subvolume is treated as an SSD) |
+| Recycle Bin | Recycle Bin | Trash | freedesktop Trash |
+
+See the [Duplicates tab](tabs/duplicates.md).
+
 ## Windows
 
 - **Drives**: every drive letter, with its label and kind (local, removable, network, RAM). Optical drives are hidden.

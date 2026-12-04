@@ -25,6 +25,10 @@ pub struct RawEntry {
     pub btime: i64,
     /// (device, inode) for files with more than one hard link, so they are counted once.
     pub hardlink: Option<(u64, u64)>,
+    /// The file's identity on its volume: the 128-bit file ID on Windows (0 when the
+    /// filesystem has none, such as FAT), the inode on macOS and Linux. Two names with
+    /// the same ID on the same volume are hard links to one file.
+    pub file_id: u128,
 }
 
 #[derive(Serialize, Clone)]
@@ -41,6 +45,20 @@ pub struct Drive {
 pub use crate::fs_win::{Devices, disk_space, list_drives};
 #[cfg(unix)]
 pub use crate::fs_unix::{Devices, disk_space, list_drives};
+// Used only by duplicate finding (dupes.rs), the one place file contents are read.
+#[cfg(windows)]
+pub use crate::fs_win::{clone_id, drive_profile, file_stamp, open_for_hash};
+#[cfg(unix)]
+pub use crate::fs_unix::{clone_id, drive_profile, file_stamp, open_for_hash};
+
+/// Where a drive's data physically lives, so reads can be scheduled per disk.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DriveProfile {
+    /// Volumes with the same key share one physical disk (partitions of one HDD).
+    pub physical: String,
+    /// Some(true) for a spinning disk, where parallel reads are slower than one at a time.
+    pub rotational: Option<bool>,
+}
 
 /// Path separator for joining child paths.
 #[cfg(windows)]
