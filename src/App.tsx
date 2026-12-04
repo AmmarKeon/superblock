@@ -315,9 +315,6 @@ function Shell() {
           <div className="brand">
             <img className="brand-logo" src={logo} width={26} height={26} alt="" />
             <span style={{ flex: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Superblock</span>
-            <button className="icon-btn" aria-label="Settings" title="Settings" onClick={() => setSettingsOpen(true)}>
-              <SettingsIcon />
-            </button>
             <button className="icon-btn" aria-label="Hide sidebar" title={`Hide sidebar (${modKey}+B)`} onClick={() => setRailOpen(false)}>
               <PanelLeftIcon />
             </button>
@@ -356,6 +353,10 @@ function Shell() {
           <Button label="Scan a folder…" variant="secondary" onClick={pickFolder} isDisabled={phase === "scanning" || !inTauri} />
 
           <div className="rail-foot">
+            <button className="rail-keys" onClick={() => setSettingsOpen(true)} title="Settings">
+              <SettingsIcon size={16} />
+              Settings
+            </button>
             <button className="rail-keys" onClick={() => setKeysOpen(true)} title="Keyboard shortcuts (press ?)">
               <KeyboardIcon size={16} />
               Keyboard shortcuts

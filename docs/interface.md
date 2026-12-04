@@ -17,7 +17,7 @@ From top to bottom:
   - Clicking any other row opens the [scan prompt](#scan-prompt). It never starts a scan by itself.
   - Rows are disabled while a scan is running.
 - **Scan a folder…** opens your system's folder picker, then the scan prompt for that folder.
-- **Keyboard shortcuts** at the bottom opens the [shortcut list](keyboard.md). Pressing <kbd>?</kbd> anywhere does the same. The sidebar holds only your drives and **Scan a folder…**; the keys are not listed there.
+- **Settings** and **Keyboard shortcuts** at the bottom. Settings also opens from Ctrl+K › Settings; Keyboard shortcuts opens the [shortcut list](keyboard.md). Pressing <kbd>?</kbd> anywhere does the same. The sidebar holds only your drives and **Scan a folder…**; the keys are not listed there.
 
 ## Home screen
 
