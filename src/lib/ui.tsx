@@ -21,8 +21,12 @@ const UiContext = createContext<Ctx | null>(null);
 
 export function UiProvider({ children }: { children: ReactNode }) {
   const [hiddenWidgets, setHiddenWidgets] = usePref<Record<string, string[]>>("hidden-widgets", {});
-  const [hiddenCats, setHiddenCats] = usePref<number[]>("hidden-categories", []);
-  const [level, setLevel] = usePref<DetailLevel>("detail-level", "all");
+  const [hiddenCatsRaw, setHiddenCats] = usePref<number[]>("hidden-categories", []);
+  // Stored prefs are untrusted input (hand edits, older builds, corrupt writes):
+  // normalize so one bad value can never blank a tab.
+  const hiddenCats = useMemo(() => hiddenCatsRaw.filter((i) => Number.isInteger(i) && i >= 0 && i < 9), [hiddenCatsRaw]);
+  const [levelRaw, setLevel] = usePref<string>("detail-level", "all");
+  const level: DetailLevel = levelRaw === "essentials" ? "essentials" : "all";
   const value = useMemo<Ctx>(
     () => ({
       isShown: (tab, id) => !(hiddenWidgets[tab] ?? []).includes(id),
@@ -35,7 +39,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
       toggleCat: (i) => setHiddenCats((prev) => (prev.includes(i) ? prev.filter((x) => x !== i) : [...prev, i])),
       showAllCats: () => setHiddenCats([]),
       level,
-      setLevel,
+      setLevel: (l) => setLevel(l),
     }),
     [hiddenWidgets, hiddenCats, level, setHiddenWidgets, setHiddenCats, setLevel],
   );

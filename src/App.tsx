@@ -57,12 +57,23 @@ function Shell() {
   };
   // undefined while loading, null when there is no earlier scan to compare with.
   const [growth, setGrowth] = useState<Growth | null | undefined>(undefined);
+  // Ticks once a minute while results are on screen so staleness pills and
+  // relative times never freeze for an idling user.
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (phase !== "ready") return;
+    const t = setInterval(() => setTick((n) => n + 1), 60_000);
+    return () => clearInterval(t);
+  }, [phase]);
+
   const [view, setView] = usePref<string>("view", "folders");
   const [railOpen, setRailOpen] = usePref("rail-open", true);
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Bumped so views refetch after a scan or a removal.
   const [scanId, setScanId] = useState(0);
+  // Guards overlapping openTarget calls: only the latest click may show its results.
+  const openNonce = useRef(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [focus, setFocus] = useState<{ id: number; nonce: number } | null>(null);
   const [searchNonce, setSearchNonce] = useState(0);
@@ -147,15 +158,21 @@ function Shell() {
   /** A target scanned this session opens at once; anything else asks before scanning. */
   const openTarget = async (target: ScanTarget) => {
     if (phase === "scanning") return;
+    const nonce = ++openNonce.current;
     if (cached[target.key]) {
       const s = await api.open(target.key).catch(() => null);
+      if (nonce !== openNonce.current) return; // a newer target won meanwhile
       if (s) {
         setSummaryTracked(s);
         setShown(target);
         setPhase("ready");
         setScanId((n) => n + 1);
         setGrowth(undefined);
-        api.growth().then(setGrowth).catch(() => setGrowth(null));
+        api.growth().then((g) => {
+          if (nonce === openNonce.current) setGrowth(g);
+        }).catch(() => {
+          if (nonce === openNonce.current) setGrowth(null);
+        });
         return;
       }
       refreshCached();
@@ -236,7 +253,7 @@ function Shell() {
       setSummaryTracked(s);
       setScanId((n) => n + 1);
       refreshCached();
-      setToast(`${trashing.target.name} moved to the ${trashName}. Empty the ${trashName} to get the space back.`);
+      setToast(`${trashing.target.name} moved to the ${trashName}. Empty it to get the space back. File-type and age breakdowns refresh on the next scan.`);
       setTrashing(null);
     } catch (e) {
       setTrashing({ ...trashing, busy: false, error: String(e) });
@@ -250,11 +267,11 @@ function Shell() {
     const arg = id.slice(cut + 1);
     if (id === "rescan") rescan();
     else if (id === "pick") pickFolder();
-    else if (id === "all") setAsking(allTarget);
+    else if (id === "all") openTarget(allTarget);
     else if (kind === "view") setView(arg);
     else if (kind === "scan") {
       const d = drives.find((x) => x.root === arg);
-      if (d) setAsking(targetForDrive(d));
+      if (d) openTarget(targetForDrive(d));
     } else if (kind === "folder") {
       setView("folders");
       setFocus({ id: Number(arg), nonce: Date.now() });
@@ -354,7 +371,22 @@ function Shell() {
                 <h1 className="root">{summary.roots.length > 1 ? "All drives" : summary.root}</h1>
                 <div className="meta num">
                   {ago(summary.scanned_at)} · {duration(summary.duration_ms)} · {plural(summary.files, "file")} · {plural(summary.dirs, "folder")}
-                  {summary.excluded.length > 0 && ` · ${plural(summary.excluded.length, "folder")} skipped`}
+                  {summary.excluded.length > 0 && (
+                    <>
+                      {" · "}
+                      <button
+                        className="link-btn"
+                        style={{ fontSize: "inherit" }}
+                        title="Change which folders this target skips"
+                        onClick={() => {
+                          const t = currentTarget();
+                          if (t) setAsking(t);
+                        }}
+                      >
+                        {plural(summary.excluded.length, "folder")} skipped
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
               {Date.now() / 1000 - summary.scanned_at > 900 ? (

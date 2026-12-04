@@ -15,11 +15,13 @@ PROJECT="${REPO##*/}"
 UPDATE="gh-releases-zsync|$OWNER|$PROJECT|latest|$NAME.zsync"
 
 # Drafts can't be looked up by tag, so find the release by listing (as release-names.sh does).
-ID=$(gh api "repos/$REPO/releases" -q --arg tag "$TAG" '.[] | select(.tag_name==$tag) | .id' | head -1)
+# --paginate because the tag may sit past page one on older releases; '|| true'
+# because head closes the pipe (SIGPIPE reads as failure under pipefail).
+ID=$(gh api --paginate "repos/$REPO/releases" -q --arg tag "$TAG" '.[] | select(.tag_name==$tag) | .id' | head -1 || true)
 [ -n "$ID" ] || { echo "No release for $TAG"; exit 1; }
 asset_id() { gh api "repos/$REPO/releases/$ID/assets" -q --arg name "$1" '.[] | select(.name==$name) | .id'; }
 
-AID=$(asset_id "$NAME")
+AID=$(asset_id "$NAME" | head -1 || true)
 [ -n "$AID" ] || { echo "No $NAME on $TAG"; exit 1; }
 
 WORK=$(mktemp -d)

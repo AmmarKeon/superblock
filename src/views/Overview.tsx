@@ -46,7 +46,7 @@ const OVERVIEW_ESSENTIALS = [
 ];
 
 export function Fig({ label, value, sub, title }: { label: string; value: string; sub?: string; title?: string }) {
-  const m = /^(\S+) (B|KB|MB|GB|TB|PB)$/.exec(value);
+  const m = /^(\S+) (B|KB|MB|GB|TB|PB|EB|ZB)$/.exec(value);
   const [v, u] = m ? [m[1], m[2]] : [value, ""];
   return (
     <div className="figure" title={title}>

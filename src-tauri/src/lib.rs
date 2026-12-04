@@ -72,6 +72,12 @@ impl Drop for BusyGuard {
 
 #[tauri::command]
 fn start_scan(app: AppHandle, state: State<'_, AppState>, key: String, roots: Vec<String>, exclude: Vec<String>) -> Result<(), String> {
+    if key.is_empty() {
+        return Err("Nothing to scan".into());
+    }
+    // One target, one entry: normalize the key the same way paths are normalized,
+    // so the same folder scanned twice replaces its entry instead of doubling memory.
+    let key = if cfg!(windows) { key.to_lowercase() } else { key };
     let roots: Vec<String> = roots.iter().map(|r| normalize_root(r)).collect();
     if roots.is_empty() {
         return Err("Nothing to scan".into());
@@ -99,9 +105,16 @@ fn start_scan(app: AppHandle, state: State<'_, AppState>, key: String, roots: Ve
             })
         };
 
-        let result = scan::run(&roots, &exclude, &progress);
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| scan::run(&roots, &exclude, &progress)));
+        // Always release the ticker: a panicking scan must not leave it emitting forever.
         done.store(true, Relaxed);
         let _ = ticker.join();
+
+        let Ok(result) = result else {
+            eprintln!("scan thread panicked; treating the scan as cancelled");
+            let _ = app.emit("scan-cancelled", ());
+            return;
+        };
 
         let state = app.state::<AppState>();
         if progress.cancel.load(Relaxed) {
@@ -205,6 +218,10 @@ fn get_growth(state: State<'_, AppState>) -> Option<history::Growth> {
 /// then takes it out of the scan so every view updates without rescanning.
 #[tauri::command]
 fn trash_folder(state: State<'_, AppState>, id: u32) -> Result<query::Summary, String> {
+    // A completing scan replaces the whole result; mutating mid-scan would be overwritten.
+    if state.busy.load(Relaxed) {
+        return Err("A scan is running".to_string());
+    }
     let path = with_scan(&state, |s| {
         (id != 0 && (id as usize) < s.nodes.len() && !s.nodes[id as usize].removed).then(|| s.path_of(id))
     })?

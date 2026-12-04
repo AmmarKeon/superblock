@@ -30,7 +30,9 @@ export function Palette({
       views.forEach((v, i) => out.push({ id: `view:${v.id}`, label: v.label, auxiliaryData: { group: "Go to", hint: String(i + 1) } }));
       out.push({ id: "rescan", label: "Rescan", auxiliaryData: { group: "Scan", hint: "R" } });
     }
-    const verb = (key: string) => (scanned.has(key) ? "Rescan" : "Scan");
+    // Same rule as the sidebar: a target scanned this session opens instantly,
+    // anything else asks before scanning.
+    const verb = (key: string) => (scanned.has(key) ? "Open" : "Scan");
     if (drives.length > 1) out.push({ id: "all", label: `${verb("all-drives")} all drives`, auxiliaryData: { group: "Scan" } });
     drives.forEach((d) =>
       out.push({ id: `scan:${d.root}`, label: `${verb(d.root)} ${d.root.slice(0, 2)}${d.label ? ` ${d.label}` : ""}`, auxiliaryData: { group: "Scan" } }),

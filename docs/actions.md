@@ -37,7 +37,7 @@ When you confirm:
 
 1. The folder is moved to the Recycle Bin (Windows) or Trash (macOS, Linux) through the system's own mechanism. **It is never deleted permanently.** You can restore it from there as usual.
 2. The folder and everything inside it are removed from the scan results, and every parent's size, file count, types and ages drop by the same amount.
-3. Every tab refreshes at once: totals, charts, rankings and the Overview. No rescan is needed.
+3. Every tab refreshes at once: totals, charts, rankings and the Overview. No rescan is needed. One exception: the file-type and age breakdowns (the Types tab, the timeline, and the heatmap) still include the trashed folder's bytes until the next scan, because the per-file details behind them aren't kept after scanning.
 4. A toast confirms: *Old renders moved to the Recycle Bin*.
 
 If it fails, for example because a file inside is open in another program or you lack permission, the dialog stays open and shows the system's error. Nothing is removed from the results. Close the other program and try again, or cancel.

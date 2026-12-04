@@ -28,6 +28,10 @@ const summary = async (): Promise<Summary> => (useFixture ? (await load()).summa
 
 // Targets "scanned" since the page loaded, like the desktop app's session cache.
 const scanned = new Map<string, CachedScan>();
+// How many times each target was scanned: Growth needs two scans of the same target.
+const counts = new Map<string, number>();
+let current: string | null = null;
+let busy = false;
 
 export const mockApi = {
   drives: async (): Promise<Drive[]> => {
@@ -37,6 +41,8 @@ export const mockApi = {
     return [{ root: s.root, label: "", fs: "NTFS", kind: "fixed", total, free: s.disk_free ?? total * 0.2 }];
   },
   scan: async (key: string, _roots: string[], _exclude: string[]) => {
+    if (busy) throw new Error("A scan is already running");
+    busy = true;
     const s = await summary();
     cancelled = false;
     const start = performance.now();
@@ -44,7 +50,10 @@ export const mockApi = {
     for (let i = 1; i <= steps; i++) {
       // Hidden pages throttle timers hard; skip the fake delay there.
       if (!document.hidden) await new Promise((r) => setTimeout(r, 120));
-      if (cancelled) return emit("scan-cancelled");
+      if (cancelled) {
+        busy = false;
+        return emit("scan-cancelled");
+      }
       const p: Progress = {
         files: Math.round((s.files * i) / steps),
         dirs: Math.round((s.dirs * i) / steps),
@@ -55,10 +64,20 @@ export const mockApi = {
       };
       emit("scan-progress", p);
     }
-    scanned.set(key, { key, scanned_at: s.scanned_at, duration_ms: s.duration_ms, total: s.total });
-    emit("scan-done", s);
+    try {
+      scanned.set(key, { key, scanned_at: s.scanned_at, duration_ms: s.duration_ms, total: s.total });
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      current = key;
+      emit("scan-done", s);
+    } finally {
+      busy = false;
+    }
   },
-  open: async (key: string): Promise<Summary | null> => (scanned.has(key) ? summary() : null),
+  open: async (key: string): Promise<Summary | null> => {
+    if (!scanned.has(key)) return null;
+    current = key;
+    return summary();
+  },
   cached: async (): Promise<CachedScan[]> => [...scanned.values()],
   trash: async (_id: number): Promise<Summary> => {
     throw new Error("Moving to the trash only works in the desktop app");
@@ -83,5 +102,9 @@ export const mockApi = {
     const row = [...f.top.rows, ...f.cold.rows].find((r) => r.id === id) ?? f.top.rows[0];
     return { folder: row, crumbs: [], children: [] };
   },
-  growth: async (): Promise<Growth> => demoGrowth(),
+  growth: async (): Promise<Growth | null> => {
+    // Like the desktop app, Growth needs two scans of the current target.
+    if (!current || (counts.get(current) ?? 0) < 2) return null;
+    return demoGrowth();
+  },
 };

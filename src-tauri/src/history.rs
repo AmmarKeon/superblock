@@ -5,7 +5,9 @@
 
 use crate::scan::Scan;
 use serde::{Deserialize, Serialize};
+use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -51,7 +53,14 @@ pub struct Growth {
 }
 
 fn root_key(root: &str) -> String {
-    root.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect()
+    // Case-insensitive on Windows so C:\Foo and c:\foo share one history.
+    let norm = if cfg!(windows) { root.to_lowercase() } else { root.to_string() };
+    let mut h = DefaultHasher::new();
+    norm.hash(&mut h);
+    let safe: String = norm.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+    // Keep directory names short: the hash carries uniqueness, the tail keeps them readable.
+    let tail: String = safe.chars().rev().take(48).collect::<Vec<_>>().into_iter().rev().collect();
+    format!("{tail}-{:016x}", h.finish())
 }
 
 fn dir_for(base: &Path, root: &str) -> PathBuf {
@@ -172,6 +181,11 @@ pub fn record(base: &Path, scan: &Scan) -> Growth {
 
     let snap = Snapshot { at: scan.scanned_at, root: scan.root.clone(), total: root.size, folders: current };
     if let Ok(bytes) = serde_json::to_vec(&snap) {
+        // A same-second rescan supersedes the previous entry instead of colliding with it:
+        // both snapshots would otherwise share one file and Growth would compare a scan to itself.
+        if index.last().is_some_and(|e| e.at == snap.at) {
+            index.pop();
+        }
         let _ = fs::write(dir.join(format!("{}.json", snap.at)), bytes);
         index.push(IndexEntry { at: snap.at, total: root.size, files: root.files, dirs: root.dirs });
     }

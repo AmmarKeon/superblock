@@ -97,9 +97,9 @@ export function Folders({
     if (searchNonce) searchRef.current?.focus();
   }, [searchNonce]);
 
-  /** Go into a folder (browse mode). */
+  /** Go into a folder (browse mode). Never clobbers the user's All-mode ranking. */
   const enter = (id: number) => {
-    setMode("browse");
+    if (!essentials) setMode("browse");
     setCwd(id);
     setSelected(null);
     setSearch("");
