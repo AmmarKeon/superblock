@@ -6,6 +6,7 @@
 pub mod fs_unix;
 #[cfg(windows)]
 pub mod fs_win;
+pub mod dupes;
 pub mod fsys;
 pub mod history;
 pub mod opened;

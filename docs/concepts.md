@@ -4,7 +4,7 @@ Every number in Superblock comes from one scan. This page defines what the app c
 
 ## Scan and scan target
 
-A **scan** walks a **scan target** once and builds a tree of every folder in it with sizes, file counts, file types and ages. All five tabs read from that one tree. Nothing is re-read from disk until you rescan.
+A **scan** walks a **scan target** once and builds a tree of every folder in it with sizes, file counts, file types and ages. All six tabs read from that one tree. Nothing is re-read from disk until you rescan.
 
 A scan target is one of:
 

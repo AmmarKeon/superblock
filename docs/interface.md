@@ -65,7 +65,7 @@ After a scan, the top of the main area shows:
 
 ## Tabs
 
-Below the header: the **pencil** button, the five tabs, and the [**Simple / Full / Custom** switch](#simple-full-or-custom). Click a tab or press <kbd>1</kbd>–<kbd>5</kbd>. On narrow windows the tab strip scrolls sideways. The app remembers the last tab, and opens on **Folders** the first time.
+Below the header: the **pencil** button, the six tabs, and the [**Simple / Full / Custom** switch](#simple-full-or-custom). Click a tab or press <kbd>1</kbd>–<kbd>6</kbd>. On narrow windows the tab strip scrolls sideways. The app remembers the last tab, and opens on **Folders** the first time.
 
 | Tab | What it answers |
 |---|---|

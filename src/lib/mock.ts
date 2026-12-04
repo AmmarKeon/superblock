@@ -2,10 +2,11 @@
 // By default it serves made-up demo data (lib/demo.ts). Add ?fixture to the URL to use
 // public/fixture.json from your own scan instead:
 //   cargo run --release -p superblock-core --example bench -- C:\ --dump ../public/fixture.json
-import type { CachedScan, Detail, Drive, Growth, Progress, Query, SourceFile, SourceKind, SourceList, SourcePass, SourceStat, Summary, TopResult } from "./api";
+import type { CachedScan, Detail, Drive, DupePlanItem, DupeRule, DupeSetQuery, Growth, Progress, Query, SourceFile, SourceKind, SourceList, SourcePass, SourceStat, Summary, TopResult } from "./api";
 import type { FoundUpdate } from "./updater";
 import { targetKey } from "./ui";
 import { DEMO_DRIVES, demoDetail, demoGrowth, demoSummary, demoTop } from "./demo";
+import { demoDupes } from "./demo-dupes";
 
 type Fixture = { summary: Summary; top: TopResult; cold: TopResult; details: Detail[] };
 const useFixture = typeof location !== "undefined" && new URLSearchParams(location.search).has("fixture");
@@ -187,6 +188,15 @@ export const mockApi = {
     }));
   },
   sourceAddress: async (_folder: number, name: string): Promise<string | null> => `https://example.com/downloads/${name}`,
+  dupeEstimate: (minSize: number) => demoDupes.estimate(minSize),
+  dupeFind: (minSize: number) => demoDupes.find(minSize, emit),
+  dupeCancel: () => demoDupes.cancel(),
+  dupeOverview: () => demoDupes.overview(),
+  dupeSets: (q: DupeSetQuery) => demoDupes.sets(q),
+  dupeFolders: (limit: number) => demoDupes.folders(limit),
+  dupeLinked: (limit: number) => demoDupes.linked(limit),
+  dupePlan: (sets: number[], rule: DupeRule) => demoDupes.plan(sets, rule),
+  dupeApply: (items: DupePlanItem[]) => demoDupes.apply(items),
 };
 
 // The updater. By default the demo is up to date. Add ?update=1 to the URL to see the

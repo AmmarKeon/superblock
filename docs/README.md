@@ -24,6 +24,7 @@ New here? Read [Getting started](getting-started.md), then [Concepts](concepts.m
 | File types | <kbd>3</kbd> | [tabs/file-types.md](tabs/file-types.md) |
 | Age | <kbd>4</kbd> | [tabs/age.md](tabs/age.md) |
 | Growth | <kbd>5</kbd> | [tabs/growth.md](tabs/growth.md) |
+| Duplicates | <kbd>6</kbd> | [tabs/duplicates.md](tabs/duplicates.md) |
 
 ## Situations and answers
 

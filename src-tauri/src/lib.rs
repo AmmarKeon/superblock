@@ -1,5 +1,5 @@
 use superblock_core::sources as dl;
-use superblock_core::{fsys, history, query, scan};
+use superblock_core::{dupes, fsys, history, query, scan};
 
 use parking_lot::{Mutex, RwLock};
 use serde::Serialize;
@@ -15,6 +15,9 @@ struct Cached {
     growth: Option<history::Growth>,
     /// Download sources read this session (issue #7), filled on demand. Memory only.
     sources: Arc<Mutex<dl::Index>>,
+    /// The Duplicates tab's result for this scan, once the user has run it. Gone with the
+    /// scan when a rescan replaces it.
+    dupes: Option<dupes::Found>,
 }
 
 /// Every scan made since the app started, by scan target, so going back to a target
@@ -29,6 +32,9 @@ struct AppState {
     busy: AtomicBool,
     /// The running whole-scan download-source pass, if any.
     source_pass: Mutex<Option<Arc<dl::PassProgress>>>,
+    /// Duplicate finding, which reads file contents, runs one search at a time.
+    dupe_progress: Mutex<Option<Arc<dupes::Progress>>>,
+    dupe_busy: AtomicBool,
 }
 
 /// A target scanned this session, for the sidebar.
@@ -78,7 +84,14 @@ fn target_key(key: &str) -> String {
 }
 
 #[tauri::command]
-fn start_scan(app: AppHandle, state: State<'_, AppState>, key: String, roots: Vec<String>, exclude: Vec<String>) -> Result<(), String> {
+fn start_scan(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    key: String,
+    roots: Vec<String>,
+    exclude: Vec<String>,
+    index_min: Option<u64>,
+) -> Result<(), String> {
     if key.is_empty() {
         return Err("Nothing to scan".into());
     }
@@ -92,9 +105,14 @@ fn start_scan(app: AppHandle, state: State<'_, AppState>, key: String, roots: Ve
     if let Some(bad) = roots.iter().find(|r| !std::path::Path::new(r).is_dir()) {
         return Err(format!("{bad} is not a folder"));
     }
+    if state.dupe_busy.load(Relaxed) {
+        return Err("Finding duplicates is running; cancel it first".into());
+    }
     if state.busy.swap(true, Relaxed) {
         return Err("A scan is already running".into());
     }
+    // The smallest file the scan remembers by name, for the Duplicates tab.
+    let opts = scan::Options { index_min: index_min.unwrap_or(scan::DEFAULT_INDEX_MIN) };
     let progress = Arc::new(scan::Progress::new());
     *state.progress.lock() = Some(progress.clone());
 
@@ -113,7 +131,7 @@ fn start_scan(app: AppHandle, state: State<'_, AppState>, key: String, roots: Ve
         };
 
         // Only catches in dev builds (release aborts on panic, see BusyGuard).
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| scan::run(&roots, &exclude, &progress)));
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| scan::run_with(&roots, &exclude, &progress, opts, scan::now_unix())));
         // Always release the ticker: a panicking scan must not leave it emitting forever.
         done.store(true, Relaxed);
         let _ = ticker.join();
@@ -132,7 +150,7 @@ fn start_scan(app: AppHandle, state: State<'_, AppState>, key: String, roots: Ve
         let growth = app.path().app_data_dir().map(|dir| history::record(&dir, &result)).ok();
         let summary = query::summary(&result);
         // A rescan replaces the earlier result for the same target.
-        state.scans.write().insert(key.clone(), Cached { scan: result, growth, sources: Default::default() });
+        state.scans.write().insert(key.clone(), Cached { scan: result, growth, sources: Default::default(), dupes: None });
         *state.current.write() = Some(key);
         let _ = app.emit("scan-done", summary);
     });
@@ -289,6 +307,9 @@ async fn trash_folder(app: AppHandle, id: u32) -> Result<query::Summary, String>
         let span = s.nodes[id as usize].span;
         s.remove(id);
         c.sources.lock().remove_subtree(id, span);
+        if let Some(d) = c.dupes.as_mut() {
+            d.forget_folder(s);
+        }
         // If the folder changed size since the scan, the fresh tally is not what
         // the scan counted; leave the totals alone rather than skew them.
         if let Some(on_disk) = tally.nodes.first().map(|n| n.size) {
@@ -298,6 +319,249 @@ async fn trash_folder(app: AppHandle, id: u32) -> Result<query::Summary, String>
         }
     }
     Ok(query::summary(&c.scan))
+}
+
+// ---------------------------------------------------------------------------
+// Duplicates. The only commands that read file contents, and only on request.
+
+#[derive(Serialize)]
+struct DupeEstimate {
+    #[serde(flatten)]
+    estimate: dupes::Estimate,
+    /// The smallest file this scan remembered; a smaller minimum needs a rescan.
+    index_min: u64,
+    min_size: u64,
+}
+
+#[derive(Serialize, Clone)]
+struct DupeProgress {
+    phase: u8,
+    bytes_done: u64,
+    bytes_total: u64,
+    files_done: u64,
+    files_total: u64,
+    sets: u64,
+    current: String,
+    elapsed_ms: u64,
+}
+
+fn dupe_snapshot(p: &dupes::Progress, started: Instant) -> DupeProgress {
+    DupeProgress {
+        phase: p.phase.load(Relaxed),
+        bytes_done: p.bytes_done.load(Relaxed),
+        bytes_total: p.bytes_total.load(Relaxed),
+        files_done: p.files_done.load(Relaxed),
+        files_total: p.files_total.load(Relaxed),
+        sets: p.sets.load(Relaxed),
+        current: p.current.lock().clone(),
+        elapsed_ms: started.elapsed().as_millis() as u64,
+    }
+}
+
+/// What a search at this minimum size would read. Touches no file contents: it works from
+/// the scan's file index.
+#[tauri::command]
+async fn duplicate_estimate(app: AppHandle, min_size: u64) -> Result<DupeEstimate, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let (input, index_min) = {
+            let key = state.current.read().clone().ok_or("No scan yet")?;
+            let scans = state.scans.read();
+            let s = &scans.get(&key).ok_or("No scan yet")?.scan;
+            (dupes::Input::from_scan(s, min_size), s.index_min)
+        };
+        Ok(DupeEstimate { estimate: dupes::estimate(&input), index_min, min_size })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Clears the duplicate search's busy flag when its thread ends, on every path.
+struct DupeDone(AppHandle);
+
+impl Drop for DupeDone {
+    fn drop(&mut self) {
+        self.0.state::<AppState>().dupe_busy.store(false, Relaxed);
+    }
+}
+
+/// Starts reading the files that might be duplicates. Progress arrives as `dupes-progress`
+/// events, the result as `dupes-done` (also after a cancel, then marked partial).
+#[tauri::command]
+fn find_duplicates(app: AppHandle, state: State<'_, AppState>, min_size: u64) -> Result<(), String> {
+    if state.busy.load(Relaxed) {
+        return Err("A scan is running".into());
+    }
+    let key = state.current.read().clone().ok_or("No scan yet")?;
+    let (input, stamp) = {
+        let scans = state.scans.read();
+        let s = &scans.get(&key).ok_or("No scan yet")?.scan;
+        (dupes::Input::from_scan(s, min_size), (s.scanned_at, s.nodes.len()))
+    };
+    if state.dupe_busy.swap(true, Relaxed) {
+        return Err("Already finding duplicates".into());
+    }
+    let progress = Arc::new(dupes::Progress::new());
+    *state.dupe_progress.lock() = Some(progress.clone());
+    std::thread::spawn(move || {
+        let _done = DupeDone(app.clone());
+        let started = Instant::now();
+        let finished = Arc::new(AtomicBool::new(false));
+        let ticker = {
+            let (app, progress, finished) = (app.clone(), progress.clone(), finished.clone());
+            std::thread::spawn(move || {
+                while !finished.load(Relaxed) {
+                    let _ = app.emit("dupes-progress", dupe_snapshot(&progress, started));
+                    std::thread::sleep(Duration::from_millis(150));
+                }
+            })
+        };
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| dupes::find(&input, &progress)));
+        finished.store(true, Relaxed);
+        let _ = ticker.join();
+        let Ok(mut found) = result else {
+            eprintln!("duplicate search panicked");
+            let _ = app.emit("dupes-failed", "The search stopped unexpectedly");
+            return;
+        };
+        let state = app.state::<AppState>();
+        let mut scans = state.scans.write();
+        let replaced = match scans.get_mut(&key) {
+            Some(c) if (c.scan.scanned_at, c.scan.nodes.len()) == stamp => {
+                found.scanned_at = c.scan.scanned_at;
+                found.compute_folders(&c.scan);
+                let overview = found.overview();
+                c.dupes = Some(found);
+                let _ = app.emit("dupes-done", overview);
+                false
+            }
+            _ => true,
+        };
+        if replaced {
+            let _ = app.emit("dupes-failed", "The scan was replaced while the search ran");
+        }
+    });
+    Ok(())
+}
+
+#[tauri::command]
+fn cancel_duplicates(state: State<'_, AppState>) {
+    if let Some(p) = state.dupe_progress.lock().as_ref() {
+        p.cancel.store(true, Relaxed);
+    }
+}
+
+fn with_dupes<T>(state: &State<'_, AppState>, f: impl FnOnce(&scan::Scan, &dupes::Found) -> T) -> Result<Option<T>, String> {
+    let key = state.current.read().clone().ok_or("No scan yet")?;
+    let scans = state.scans.read();
+    let c = scans.get(&key).ok_or("No scan yet")?;
+    Ok(c.dupes.as_ref().map(|d| f(&c.scan, d)))
+}
+
+/// The last result for the current scan, or None if duplicates were never searched for.
+#[tauri::command]
+fn duplicates_overview(state: State<'_, AppState>) -> Result<Option<dupes::Overview>, String> {
+    with_dupes(&state, |_, d| d.overview())
+}
+
+#[tauri::command]
+fn duplicate_sets(state: State<'_, AppState>, query: dupes::SetQuery) -> Result<dupes::SetsResult, String> {
+    let empty = dupes::SetsResult { rows: Vec::new(), matched: 0, matched_reclaimable: 0 };
+    Ok(with_dupes(&state, |s, d| d.query_sets(s, &query))?.unwrap_or(empty))
+}
+
+#[tauri::command]
+fn duplicate_folders(state: State<'_, AppState>, limit: usize) -> Result<Vec<dupes::FolderRow>, String> {
+    Ok(with_dupes(&state, |s, d| d.folder_rows(s, limit))?.unwrap_or_default())
+}
+
+#[tauri::command]
+fn duplicate_linked(state: State<'_, AppState>, limit: usize) -> Result<Vec<dupes::LinkedRow>, String> {
+    Ok(with_dupes(&state, |s, d| d.linked_rows(s, limit))?.unwrap_or_default())
+}
+
+/// Which copy to keep in each set, by a rule, for the confirmation list. Changes nothing.
+#[tauri::command]
+fn duplicate_plan(state: State<'_, AppState>, sets: Vec<u32>, rule: dupes::Rule) -> Result<dupes::PlanView, String> {
+    with_dupes(&state, |s, d| d.plan(s, &sets, &rule))?.ok_or_else(|| "No duplicates found yet".to_string())
+}
+
+#[derive(Serialize)]
+struct ApplyOutcome {
+    report: dupes::ApplyReport,
+    summary: query::Summary,
+    overview: dupes::Overview,
+}
+
+/// Moves the listed copies to the Recycle Bin / Trash, never deleting for good, then takes
+/// them out of the scan and the sets so every tab updates without a rescan. A copy whose
+/// size or modified time no longer matches the scan is skipped, and the last copy of a set
+/// is never moved.
+#[tauri::command]
+async fn duplicate_apply(app: AppHandle, items: Vec<dupes::PlanItem>) -> Result<ApplyOutcome, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        if state.busy.load(Relaxed) || state.dupe_busy.load(Relaxed) {
+            return Err("A scan or a duplicate search is running".to_string());
+        }
+        let mut report = dupes::ApplyReport::default();
+        let key = state.current.read().clone().ok_or("No scan yet")?;
+        // Check every copy against the disk first. Each unit comes with the size of its set.
+        let (vetted, stamp) = {
+            let scans = state.scans.read();
+            let c = scans.get(&key).ok_or("No scan yet")?;
+            let found = c.dupes.as_ref().ok_or("No duplicates found yet")?;
+            let vetted: Vec<(u32, u64, Vec<(usize, Vec<String>)>)> = found
+                .vet(&c.scan, &items, &mut report)
+                .into_iter()
+                .map(|(set, units)| (set, found.sets[set as usize].size, units))
+                .collect();
+            (vetted, (c.scan.scanned_at, c.scan.nodes.len()))
+        };
+        // Move them. A copy counts as gone once its main name is in the bin.
+        let mut gone: Vec<(u32, usize)> = Vec::new();
+        let mut moved_paths: Vec<String> = Vec::new();
+        for (set, size, units) in vetted {
+            for (unit, paths) in units {
+                let mut main_moved = false;
+                for (k, path) in paths.iter().enumerate() {
+                    match trash::delete(path) {
+                        Ok(()) => {
+                            moved_paths.push(path.clone());
+                            report.moved_files += 1;
+                            main_moved |= k == 0;
+                        }
+                        Err(e) => report.skipped.push(dupes::Skipped { path: path.clone(), reason: format!("Could not move to the trash: {e}") }),
+                    }
+                }
+                if main_moved {
+                    report.moved_bytes += size;
+                    gone.push((set, unit));
+                }
+            }
+        }
+        let mut scans = state.scans.write();
+        // Other targets that include these files are out of date now: forget them.
+        scans.retain(|k, c| k == &key || !c.scan.roots.iter().any(|r| moved_paths.iter().any(|p| overlaps(r, p))));
+        let c = scans.get_mut(&key).ok_or("No scan yet")?;
+        if (c.scan.scanned_at, c.scan.nodes.len()) != stamp {
+            return Err("The scan was replaced while the files moved; rescan to see the new state".into());
+        }
+        let found = c.dupes.as_mut().ok_or("No duplicates found yet")?;
+        let s = &mut c.scan;
+        let removed = found.apply_moved(s, &gone);
+        // Download sources read for these files are stale now.
+        let mut sources = c.sources.lock();
+        for (node, name) in &removed {
+            if let Some(f) = sources.folders.get_mut(node) {
+                f.files.retain(|x| x.name != **name);
+            }
+        }
+        drop(sources);
+        Ok(ApplyOutcome { report, summary: query::summary(s), overview: found.overview() })
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// True when one path contains the other (or they are the same).
@@ -483,7 +747,16 @@ pub fn run() {
             sources,
             source_files,
             source_address,
-            can_self_update
+            can_self_update,
+            duplicate_estimate,
+            find_duplicates,
+            cancel_duplicates,
+            duplicates_overview,
+            duplicate_sets,
+            duplicate_folders,
+            duplicate_linked,
+            duplicate_plan,
+            duplicate_apply
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

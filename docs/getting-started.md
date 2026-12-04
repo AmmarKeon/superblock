@@ -50,7 +50,7 @@ To check which Mac you have: Apple menu › **About This Mac**. "Chip: Apple M�
 From there:
 
 - Click a folder to go inside it. Press <kbd>Backspace</kbd> to go back up.
-- Press <kbd>1</kbd> for the Overview, <kbd>3</kbd> for file types, <kbd>4</kbd> for age, <kbd>5</kbd> for growth.
+- Press <kbd>1</kbd> for the Overview, <kbd>3</kbd> for file types, <kbd>4</kbd> for age, <kbd>5</kbd> for growth, <kbd>6</kbd> for duplicates.
 - Right-click any folder for actions such as **Show in Explorer** or **Move to Recycle Bin**.
 - Click any chart or bar to see its folders in the Folders tab. A chip says what you picked; its **×** removes it.
 - The first time you open Superblock it asks how much to show. **Simple** keeps the main charts with a plain explanation under each; **Full** shows everything. Switch any time with the switch above the results. See [the interface](interface.md#simple-full-or-custom).

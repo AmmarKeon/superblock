@@ -9,6 +9,8 @@ Right-click any folder, anywhere it appears:
 - Bars in Biggest hotspots, Folders not changed in a year and Folders with the most old files
 - Rows in Growth's What changed
 
+Copies in the [Duplicates](tabs/duplicates.md) tab have their own menu: **Open file**, **Show in Explorer**, **Copy path**. The folder path beside each copy opens the normal folder menu.
+
 Right-clicking anything that isn't a folder does nothing, and the browser's own menu never appears. Text fields keep their normal copy and paste menu.
 
 ## The menu

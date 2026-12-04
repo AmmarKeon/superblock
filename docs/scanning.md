@@ -32,7 +32,7 @@ Matching is exact on the full path, ignoring letter case on Windows. Skipping a 
 
 ## What the scanner reads
 
-For every folder it lists the entries and reads each one's name, size, last-modified time and attributes. It never opens or reads a file's contents, and never changes anything on disk.
+For every folder it lists the entries and reads each one's name, size, last-modified time and attributes. It never opens or reads a file's contents, and never changes anything on disk. The only time Superblock reads contents is when you ask it to [find duplicates](tabs/duplicates.md), and then only to compare files.
 
 On Windows it uses the fast directory-listing call (`FindFirstFileExW` with large fetches) on many threads at once. A 250 GB system drive with about 1.3 million files takes roughly 25 seconds the first time and around 12 seconds when the system has the folder data cached. Admin rights aren't needed.
 

@@ -14,7 +14,7 @@
 
 | Keys | Action |
 |---|---|
-| <kbd>1</kbd> – <kbd>5</kbd> | Overview, Folders, File types, Age, Growth |
+| <kbd>1</kbd> – <kbd>6</kbd> | Overview, Folders, File types, Age, Growth, Duplicates |
 | <kbd>R</kbd> | Scan again: the same place with its skip list, no prompt |
 | <kbd>/</kbd> | Go to Folders and focus the search field |
 

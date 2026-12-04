@@ -13,6 +13,7 @@ src-tauri/                 the Cargo workspace root and the desktop app
     src/scan.rs        parallel walk, the folder tree, categories, age buckets
     src/query.rs       Summary, ranked folder lists, folder detail
     src/history.rs     snapshots on disk and growth between scans
+    src/dupes.rs       duplicate finding: size groups, 64 KB check, BLAKE3, duplicate folders, keep-one plans. The only code that reads file contents
     examples/bench.rs  headless scan for timing, and fixture dumps
   src/lib.rs          Tauri commands, the session cache, progress events, move to trash
   tauri.conf.json     window, bundle, installer and security settings

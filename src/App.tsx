@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { open } from "@tauri-apps/plugin-dialog";
-import { api, inTauri, onScan, type CachedScan, type Drive, type Growth, type Progress, type Summary } from "./lib/api";
+import { api, inTauri, onScan, type CachedScan, type Drive, type DupeApply, type Growth, type Progress, type Summary } from "./lib/api";
 import { ago, bytes, duration, plural } from "./lib/format";
 import { readPref, usePref, writePref } from "./lib/prefs";
 import { modKey, trashName, UiProvider, type WidgetDef } from "./lib/ui";
@@ -17,6 +17,7 @@ import { Folders, FOLDERS_WIDGETS, type FolderIntent } from "./views/Folders";
 import { Types, TYPES_WIDGETS } from "./views/Types";
 import { Age, AGE_WIDGETS } from "./views/Age";
 import { GrowthView, GROWTH_WIDGETS } from "./views/Growth";
+import { Duplicates, DUPLICATES_WIDGETS } from "./views/Duplicates";
 import { Palette } from "./Palette";
 import { ScanDialog, excludeKey, lastScanKey, targetKey, type LastScan, type ScanTarget } from "./components/ScanDialog";
 import { FolderMenu, TrashDialog, targetFrom, type FolderTarget } from "./components/FolderMenu";
@@ -33,6 +34,7 @@ const VIEWS: readonly { id: string; label: string; widgets: WidgetDef[] }[] = [
   { id: "types", label: "File types", widgets: TYPES_WIDGETS },
   { id: "age", label: "Age", widgets: AGE_WIDGETS },
   { id: "growth", label: "Growth", widgets: GROWTH_WIDGETS },
+  { id: "duplicates", label: "Duplicates", widgets: DUPLICATES_WIDGETS },
 ];
 
 const ALL_KEY = "all-drives";
@@ -277,6 +279,13 @@ function Shell() {
     }
   };
 
+  // Copies moved to the Recycle Bin from the Duplicates tab: the backend already took them out of the scan.
+  const onDupesMoved = (res: DupeApply) => {
+    setSummaryTracked(res.summary);
+    refreshCached();
+    setToast(`${res.report.moved_files} ${res.report.moved_files === 1 ? "file" : "files"} moved to the ${trashName}. Empty it to get ${bytes(res.report.moved_bytes)} back.`);
+  };
+
   const onPick = (id: string) => {
     setPaletteOpen(false);
     const cut = id.indexOf(":");
@@ -423,6 +432,7 @@ function Shell() {
               {current.id === "types" && <Types summary={summary} scanId={scanId} onFolders={goFolders} />}
               {current.id === "age" && <Age summary={summary} scanId={scanId} onFolders={goFolders} />}
               {current.id === "growth" && <GrowthView growth={growth} onRescan={rescan} onFolders={goFolders} />}
+              {current.id === "duplicates" && <Duplicates summary={summary} scanId={scanId} onMoved={onDupesMoved} />}
             </div>
           </>
         )}
