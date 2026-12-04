@@ -381,8 +381,8 @@ pub fn open_for_hash(path: &str) -> std::io::Result<File> {
 pub fn clone_id(path: &str) -> Option<u64> {
     // From <sys/attr.h>, spelled out here because the libc crate does not export them all.
     const ATTR_CMNEXT_CLONEID: u32 = 0x0000_0100;
-    const FSOPT_NOFOLLOW: u64 = 0x0000_0001;
-    const FSOPT_ATTR_CMN_EXTENDED: u64 = 0x0000_0020;
+    const FSOPT_NOFOLLOW: u32 = 0x0000_0001;
+    const FSOPT_ATTR_CMN_EXTENDED: u32 = 0x0000_0020;
     let c = CString::new(path).ok()?;
     let mut list = libc::attrlist {
         bitmapcount: libc::ATTR_BIT_MAP_COUNT,
