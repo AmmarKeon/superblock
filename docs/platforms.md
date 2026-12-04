@@ -4,7 +4,7 @@
 |---|---|---|
 | Windows 10 / 11, x64 | Tested by hand | `.exe` installer (NSIS), `.msi` |
 | macOS 11 or later, Apple Silicon and Intel | Built and checked in CI; not yet tested by hand | `.dmg` |
-| Linux x64 (Ubuntu 22.04+, Fedora 36+ and similar) | Built and checked in CI; not yet tested by hand | `.AppImage`, `.deb`, `.rpm` |
+| Linux x64 (Ubuntu 22.04+, Fedora 36+, Arch and similar) | Built and checked in CI; AppImage tested by hand, `.deb` and `.rpm` not yet | `.AppImage`, `.deb`, `.rpm` |
 
 The interface, the tabs and the numbers work the same everywhere. What differs is how drives are found and listed.
 
@@ -39,3 +39,5 @@ The interface, the tabs and the numbers work the same everywhere. What differs i
 - **Updates**: the AppImage carries update information for AppImageUpdate and Gear Lever (see [Getting started](getting-started.md#update)).
 
 The Linux build needs WebKitGTK 4.1 and glibc 2.35 or newer (Ubuntu 22.04 and later, Fedora 36 and later, and current rolling distributions). The AppImage bundles what it can.
+
+Tested by hand: the v1.0.0 AppImage on an Arch-based system (kernel 7.3, WebKitGTK 2.54) scans, ranks folders and shows every tab. The `.deb` and `.rpm` packages haven't been tried by hand yet.
