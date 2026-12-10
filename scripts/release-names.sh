@@ -114,4 +114,4 @@ $TABLE"
 else
   BODY="$TABLE"
 fi
-gh api -X PATCH "repos/$REPO/releases/$ID" -f body="$BODY" -q '.html_url'
+gh api -X PATCH "repos/$REPO/releases/$ID" -f tag_name="$TAG" -f body="$BODY" -q '.html_url'
