@@ -4,7 +4,7 @@ members = ["crates/*"]
 
 [package]
 name = "superblock"
-version = "1.0.0"
+version = "1.1.0"
 description = "Every folder on every drive, ranked biggest to smallest"
 authors = ["AmmarKeon"]
 license = "MIT"

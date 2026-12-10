@@ -81,6 +81,17 @@
   </requires>
 
   <releases>
+    <release version="1.1.0" date="2026-12-10">
+      <description>
+        <p>Expandable folder and file view, Duplicates tab, light theme, CLI, and built-in updater.</p>
+        <ul>
+          <li>Expandable folder and file tree across every Folders ranking with right-click Open and Open file location everywhere</li>
+          <li>Duplicates tab to find identical files and duplicate folders across drives</li>
+          <li>Light theme, Simple / Full / Custom view modes, download sources, last opened times, and scrollable Settings</li>
+          <li>Faster scanning, file listing, and searching across the app, plus the superblock CLI</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.0.0" date="2026-12-03">
       <description>
         <p>First release.</p>

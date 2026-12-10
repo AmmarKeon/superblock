@@ -1,6 +1,6 @@
 [package]
 name = "superblock-cli"
-version = "1.0.0"
+version = "1.1.0"
 description = "Superblock on the command line: every folder ranked by size, as JSON for scripts and AI agents"
 authors = ["AmmarKeon"]
 license = "MIT"

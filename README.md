@@ -13,7 +13,7 @@ Every folder shows its size, what kind of files fill it, how old they are, and h
 <a href="../../releases/latest"><img src="docs/media/download-macos.svg" width="300" alt="Download Superblock for macOS"></a>
 <a href="../../releases/latest"><img src="docs/media/download-linux.svg" width="300" alt="Download Superblock for Linux"></a>
 
-<sub>Version 1.0.0 · Windows 10 and 11, macOS 11+, Linux · free and open source · never touches the internet<br>Not sure which file? The <a href="../../releases/latest">release page</a> has a table for every system · <a href="../../releases">all versions</a></sub>
+<sub>Version 1.1.0 · Windows 10 and 11, macOS 11+, Linux · free and open source · never touches the internet<br>Not sure which file? The <a href="../../releases/latest">release page</a> has a table for every system · <a href="../../releases">all versions</a></sub>
 
 <br>
 

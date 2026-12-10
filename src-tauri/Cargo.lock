@@ -3687,7 +3687,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "superblock"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "parking_lot",
  "serde",
@@ -3704,7 +3704,7 @@ dependencies = [
 
 [[package]]
 name = "superblock-cli"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "clap",
  "ctrlc",
@@ -3719,7 +3719,7 @@ dependencies = [
 
 [[package]]
 name = "superblock-core"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "blake3",
  "libc",
