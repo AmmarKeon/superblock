@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Settle } from "@lucasmarkes/hairline/react";
+import { Plug, Rail, Settle } from "@lucasmarkes/hairline/react";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { usePref } from "../lib/prefs";
 import { anyOpened, noOpenedReason, openedNote } from "../lib/opened";
@@ -87,35 +87,31 @@ export function Age({ summary: s, scanId, onFolders }: { summary: Summary; scanI
 
   return (
     <div className="grid">
-      <section className="panel span-12">
-        <div className="panel-head">
-          <div>
-            <SegmentedControl label="Age measure" size="sm" value={opened ? "opened" : "changed"} onChange={(v) => setPick(v as "changed" | "opened")}>
-              <SegmentedControlItem value="changed" label="Last changed" />
-              <SegmentedControlItem value="opened" label="Last opened" />
-            </SegmentedControl>
-            <p className="panel-sub" style={{ marginTop: 8 }}>
-              {pick === "opened" && !canOpened
-                ? `Last opened isn't available here: ${noOpenedReason(s)} Showing last changed.`
-                : opened
-                  ? `When files were last opened, as the system recorded it. ${note}`.trim()
-                  : "When files were last written to. Last opened can differ: a photo you look at every week may not have changed in years."}
-            </p>
-          </div>
-        </div>
-      </section>
+      <div className="measure-bar span-12">
+        <SegmentedControl label="Age measure" size="sm" value={opened ? "opened" : "changed"} onChange={(v) => setPick(v as "changed" | "opened")}>
+          <SegmentedControlItem value="changed" label="Last changed" />
+          <SegmentedControlItem value="opened" label="Last opened" />
+        </SegmentedControl>
+        <p className="panel-sub">
+          {pick === "opened" && !canOpened
+            ? `Last opened isn't available here: ${noOpenedReason(s)} Showing last changed.`
+            : opened
+              ? `When files were last opened, as the system recorded it. ${note}`.trim()
+              : "When files were last written to. Last opened can differ: a photo you look at every week may not have changed in years."}
+        </p>
+      </div>
 
       {shown("figures") && (
         <section className="panel span-12">
           <div className="figures">
             {opened ? (
-              <Fig label="Not opened in a year" value={bytes(s.unopened_bytes)} sub={`${plural(s.unopened_folders, "folder")}, nothing inside opened`} />
+              <Fig label="Not opened in a year" value={bytes(s.unopened_bytes)} count={s.unopened_bytes} sub={`${plural(s.unopened_folders, "folder")}, nothing inside opened`} />
             ) : (
-              <Fig label="Not changed in a year" value={bytes(s.dormant_bytes)} sub={`${plural(s.dormant_folders, "folder")}, nothing inside changed`} />
+              <Fig label="Not changed in a year" value={bytes(s.dormant_bytes)} count={s.dormant_bytes} sub={`${plural(s.dormant_folders, "folder")}, nothing inside changed`} />
             )}
-            <Fig label={opened ? "Files not opened" : "Old files"} value={bytes(old)} sub={`${pct(old, total)} of scanned, over a year`} />
-            <Fig label={opened ? "Not opened in 3 years" : "Very old files"} value={bytes(ages[5])} sub={`${pct(ages[5], total)} of scanned, over 3 years`} />
-            <Fig label={opened ? "Opened this month" : "Changed this month"} value={bytes(ages[0] + ages[1])} sub={`${pct(ages[0] + ages[1], total)} of scanned`} />
+            <Fig label={opened ? "Files not opened" : "Old files"} value={bytes(old)} count={old} sub={`${pct(old, total)} of scanned, over a year`} />
+            <Fig label={opened ? "Not opened in 3 years" : "Very old files"} value={bytes(ages[5])} count={ages[5]} sub={`${pct(ages[5], total)} of scanned, over 3 years`} />
+            <Fig label={opened ? "Opened this month" : "Changed this month"} value={bytes(ages[0] + ages[1])} count={ages[0] + ages[1]} sub={`${pct(ages[0] + ages[1], total)} of scanned`} />
           </div>
           <PanelNote about="these numbers">
             {opened
@@ -184,6 +180,7 @@ export function Age({ summary: s, scanId, onFolders }: { summary: Summary; scanI
           )}
           {dormant.failed && (
             <div className="state-box">
+              <Art figure={Plug} width={80} label="An unplugged cable" plate="var(--surface)" />
               <span className="muted">Couldn't load the folders not {opened ? "opened" : "changed"} in a year.</span>
               <button className="link-btn" onClick={dormant.retry}>Try again</button>
             </div>
@@ -209,12 +206,13 @@ export function Age({ summary: s, scanId, onFolders }: { summary: Summary; scanI
           {oldest.rows === null && <SkelBars n={8} />}
           {oldest.rows?.length === 0 && !oldest.failed && (
             <div className="state-box">
-              <Art figure={Settle} width={100} label="Settled layers" plate="var(--surface)" />
+              <Art figure={Rail} width={100} label="Bare hangers on a rail" plate="var(--surface)" />
               <span className="muted">{opened ? "None: no folder holds files not opened in a year" : "None: no folder holds files older than a year"}</span>
             </div>
           )}
           {oldest.failed && (
             <div className="state-box">
+              <Art figure={Plug} width={80} label="An unplugged cable" plate="var(--surface)" />
               <span className="muted">Couldn't load the folders with {opened ? "files not opened" : "old files"}.</span>
               <button className="link-btn" onClick={oldest.retry}>Try again</button>
             </div>

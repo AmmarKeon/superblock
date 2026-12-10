@@ -52,6 +52,11 @@ impl Default for Devices {
     }
 }
 
+/// Lists one directory's direct entries without loading the mount table.
+pub fn list_entries(dir: &str) -> Result<Vec<RawEntry>, u32> {
+    list_dir(dir, 0, &Stores::default())
+}
+
 /// Lists one directory. `dev` is the backing-filesystem key of the scan root;
 /// `stores` decides which mount points may be crossed to stay on that disk.
 fn list_dir(dir: &str, dev: u64, stores: &Stores) -> Result<Vec<RawEntry>, u32> {
@@ -134,6 +139,7 @@ fn store_key(major_minor: &str) -> u64 {
 }
 
 #[cfg(target_os = "linux")]
+#[derive(Default)]
 struct Stores {
     /// `st_dev` of a mount point -> key of the filesystem backing it.
     by_dev: HashMap<u64, u64>,
@@ -224,6 +230,7 @@ impl Stores {
 /// macOS: `st_dev` already identifies a volume, so there is no table to build and
 /// no mount point is ever crossed from inside a scan.
 #[cfg(not(target_os = "linux"))]
+#[derive(Default)]
 struct Stores;
 
 #[cfg(not(target_os = "linux"))]

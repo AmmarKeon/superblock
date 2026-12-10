@@ -5,7 +5,7 @@
 import type { CachedScan, Detail, Drive, DupePlanItem, DupeRule, DupeSetQuery, Growth, Progress, Query, SourceFile, SourceKind, SourceList, SourcePass, SourceStat, Summary, TopResult } from "./api";
 import type { FoundUpdate } from "./updater";
 import { targetKey } from "./ui";
-import { DEMO_DRIVES, demoDetail, demoGrowth, demoSummary, demoTop } from "./demo";
+import { DEMO_DRIVES, demoDetail, demoFiles, demoGrowth, demoSummary, demoTop } from "./demo";
 import { demoDupes } from "./demo-dupes";
 
 type Fixture = { summary: Summary; top: TopResult; cold: TopResult; details: Detail[] };
@@ -139,6 +139,7 @@ export const mockApi = {
     const row = [...f.top.rows, ...f.cold.rows].find((r) => r.id === id) ?? f.top.rows[0];
     return { folder: row, crumbs: [], children: [] };
   },
+  folderFiles: async (id: number, limit = 200) => (useFixture ? { files: [], total_files: 0, total_bytes: 0 } : demoFiles(id, limit)),
   growth: async (): Promise<Growth | null> => {
     // Like the desktop app, Growth needs two scans of the current target.
     if (!current || (counts.get(current) ?? 0) < 2) return null;
@@ -209,9 +210,9 @@ export async function mockFindUpdate(): Promise<FoundUpdate | null> {
   if (updateMode === "offline") throw new Error("error sending request: no network connection");
   if (!updateMode) return null;
   return {
-    version: "1.2.0",
+    version: "1.1.0",
     notes:
-      "Faster scans of network drives.\n\n- Duplicates: a new tab that finds files with the same size and name\n- Light theme\n- Fixes the Growth tab after a drive is renamed",
+      "What's new in Superblock 1.1:\n\n- Expandable folder & file view across every Folders ranking — inspect individual files inline and in the details panel, with right-click Open and Open file location everywhere folders and files appear\n- New Duplicates tab to find identical files and duplicate folders across all drives, with safe move to Recycle Bin / Trash\n- More settings and customization: light theme, Simple / Full / Custom view modes, per-tab widget toggles, download sources, and scrollable Settings\n- Faster scanning, file listing, and searching across the app",
     downloadAndInstall: async (onProgress) => {
       const total = 9.4 * 1024 * 1024;
       for (let i = 1; i <= 20; i++) {

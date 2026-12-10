@@ -1,6 +1,6 @@
 // Made-up data for the browser demo and the README screenshots.
 // Five drives with a believable folder tree. Nothing here comes from a real computer.
-import type { Detail, Drive, FolderRow, Growth, Query, Summary, TopResult, UsedSource } from "./api";
+import type { Detail, Drive, FileItem, FolderFiles, FolderRow, Growth, Query, Summary, TopResult, UsedSource } from "./api";
 
 const GB = 1024 ** 3;
 const DAY = 86_400;
@@ -18,7 +18,7 @@ const NEWEST: Record<Age, number> = { fresh: 2, active: 9, mixed: 80, old: 420, 
 
 // Category indices: 0 video, 1 apps, 2 images, 3 archives, 4 audio, 5 docs, 6 code, 7 cache, 8 other
 type Leaf = [name: string, gb: number, files: number, cats: Record<number, number>, age: Age];
-type Spec = { name: string; kids: (Spec | Leaf)[] };
+type Spec = { name: string; kids: (Spec | Leaf)[]; own?: [gb: number, files: number, cats: Record<number, number>, age: Age] };
 
 const APPS = { 1: 1 };
 const TREE: Spec[] = [
@@ -66,7 +66,7 @@ const TREE: Spec[] = [
   {
     name: "E:\\",
     kids: [
-      { name: "Videos", kids: [{ name: "Camera", kids: [["2021", 412, 2800, { 0: 0.95, 2: 0.05 }, "ancient"], ["2022", 538, 3400, { 0: 1 }, "ancient"], ["2023", 611, 4100, { 0: 1 }, "old"], ["2024", 402, 2600, { 0: 1 }, "mixed"], ["2025", 184, 1300, { 0: 1 }, "fresh"]] }, ["Renders", 233, 600, { 0: 1 }, "mixed"]] },
+      { name: "Videos", own: [18.4, 7, { 0: 0.9, 5: 0.1 }, "fresh"], kids: [{ name: "Camera", kids: [["2021", 412, 2800, { 0: 0.95, 2: 0.05 }, "ancient"], ["2022", 538, 3400, { 0: 1 }, "ancient"], ["2023", 611, 4100, { 0: 1 }, "old"], ["2024", 402, 2600, { 0: 1 }, "mixed"], ["2025", 184, 1300, { 0: 1 }, "fresh"]] }, ["Renders", 233, 600, { 0: 1 }, "mixed"]] },
       { name: "Photos", kids: [["RAW", 689, 62000, { 2: 1 }, "old"], ["Exports", 88, 14000, { 2: 1 }, "mixed"]] },
       { name: "Music", kids: [["Library", 164, 21000, { 4: 1 }, "ancient"], ["Stems", 41, 3800, { 4: 1 }, "mixed"]] },
       { name: "Projects", kids: [["Premiere", 126, 9000, { 0: 0.5, 8: 0.5 }, "mixed"], ["Media Cache", 71, 30000, { 7: 1 }, "active"]] },
@@ -122,8 +122,9 @@ function build(item: Spec | Leaf, parent: number, depth: number, parentPath: str
   const name = isLeaf ? item[0] : item.name;
   const path = depth === 1 ? name : parentPath.endsWith("\\") ? parentPath + name : `${parentPath}\\${name}`;
   const n = blank(name, path, depth, parent);
-  if (isLeaf) {
-    const [, gb, files, cats, age] = item;
+  const ownSpec = isLeaf ? (item.slice(1) as [number, number, Record<number, number>, Age]) : item.own;
+  if (ownSpec) {
+    const [gb, files, cats, age] = ownSpec;
     const bytes = gb * GB;
     n.own_size = bytes;
     n.own_files = files;
@@ -242,6 +243,45 @@ export function demoDetail(id: number): Detail {
   const crumbs = [];
   for (let p = n.parent; p !== -1; p = nodes[p].parent) crumbs.unshift({ id: p, name: nodes[p].name });
   return { folder: row(n), crumbs, children: n.kids.map((k) => row(nodes[k])) };
+}
+
+const DEMO_NAMES: Record<number, [string, string][]> = {
+  0: [["clip", "mp4"], ["footage", "mov"], ["render", "mkv"], ["take", "braw"]],
+  1: [["data", "pak"], ["assets", "ucas"], ["weights", "safetensors"], ["engine", "bin"], ["runtime", "dll"]],
+  2: [["IMG", "cr3"], ["DSC", "arw"], ["photo", "jpg"], ["composite", "psd"]],
+  3: [["disk", "vhdx"], ["archive", "zip"], ["installer", "iso"], ["backup", "7z"]],
+  4: [["track", "flac"], ["master", "wav"], ["mix", "mp3"]],
+  5: [["report", "pdf"], ["notes", "docx"], ["mailbox", "pst"], ["sheet", "xlsx"]],
+  6: [["bundle", "pack"], ["lib", "rlib"], ["index", "ts"], ["module", "rs"]],
+  7: [["cache", "cache"], ["session", "log"], ["scratch", "tmp"]],
+  8: [["save", "dat"], ["blob", "bin"], ["config", "cfg"]],
+};
+
+/** Made-up direct files for a demo folder, shaped from its own_size, own_files and categories. */
+export function demoFiles(id: number, limit = 200): FolderFiles {
+  const n = nodes[id];
+  if (!n || n.id === 0 || n.own_files <= 0 || n.own_size <= 0) return { files: [], total_files: 0, total_bytes: 0 };
+  const count = Math.min(n.own_files, Math.max(1, Math.min(limit, 80)));
+  const cats = n.cat.map((v, c) => ({ c, v })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
+  if (!cats.length) cats.push({ c: 8, v: n.own_size });
+  const slug = n.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "file";
+  // Zipf-like weights so the top few files are clearly largest and add up plausibly.
+  const weights = Array.from({ length: count }, (_, i) => 1 / (i + 1.4) ** 1.15);
+  const wSum = weights.reduce((a, b) => a + b, 0);
+  const scale = n.own_files > count ? 0.72 : 1;
+  const files: FileItem[] = weights.map((w, i) => {
+    const cat = cats[i % cats.length].c;
+    const pool = DEMO_NAMES[cat] ?? DEMO_NAMES[8];
+    const [stem, ext] = pool[(i + id) % pool.length];
+    const num = String(i + 1).padStart(2, "0");
+    const name = `${i < 3 ? slug : stem}_${num}.${ext}`;
+    const path = n.path.endsWith("\\") ? `${n.path}${name}` : `${n.path}\\${name}`;
+    const size = Math.max(4096, Math.round((n.own_size * scale * w) / wSum));
+    const mtime = Math.max(0, n.newest - i * 11 * DAY);
+    return { name, path, size, mtime, cat, cloud: false };
+  });
+  files.sort((a, b) => b.size - a.size || a.name.localeCompare(b.name));
+  return { files, total_files: n.own_files, total_bytes: n.own_size };
 }
 
 export const demoIdFor = (path: string) => nodes.find((n) => n.path.toLowerCase() === path.toLowerCase())?.id ?? 0;

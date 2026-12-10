@@ -4,11 +4,11 @@ import { Button } from "@astryxdesign/core/Button";
 import { Basket } from "@lucasmarkes/hairline/react";
 import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { inTauri } from "../lib/api";
-import { fileManager, trashName } from "../lib/ui";
+import { fileManager, isWindows, trashName } from "../lib/ui";
 import { Art } from "./Art";
 
-/** What a right-click landed on. Any element with data-path is a folder target. */
-export type FolderTarget = { path: string; name: string; id?: number; size?: string };
+/** What a right-click landed on. Any element with data-path is a folder or file target. */
+export type FolderTarget = { path: string; name: string; id?: number; size?: string; isFile?: boolean };
 
 export function targetFrom(el: Element | null): FolderTarget | null {
   const hit = el?.closest<HTMLElement>("[data-path]");
@@ -16,7 +16,8 @@ export function targetFrom(el: Element | null): FolderTarget | null {
   const path = hit.dataset.path!;
   const id = hit.dataset.id ? Number(hit.dataset.id) : undefined;
   const name = hit.dataset.name ?? path.split(/[\\/]/).filter(Boolean).pop() ?? path;
-  return { path, name, id, size: hit.dataset.size };
+  const isFile = hit.dataset.kind === "file";
+  return { path, name, id, size: hit.dataset.size, isFile };
 }
 
 /** Spread onto any element that represents a folder. */
@@ -25,6 +26,14 @@ export const folderAttrs = (f: { path: string; name?: string; id?: number }, siz
   "data-name": f.name,
   "data-id": f.id,
   "data-size": size,
+});
+
+/** Spread onto any element that represents a file. */
+export const fileAttrs = (f: { path: string; name: string }, size?: string) => ({
+  "data-path": f.path,
+  "data-name": f.name,
+  "data-size": size,
+  "data-kind": "file",
 });
 
 type Action = { label: string; run: () => void; danger?: boolean; hidden?: boolean; divider?: boolean };
@@ -49,20 +58,29 @@ export function FolderMenu({
 
   const copy = (text: string) => navigator.clipboard?.writeText(text).catch(() => {});
   const actions: Action[] = [
-    { label: "Open", run: () => openPath(target.path), hidden: !inTauri },
-    { label: `Show in ${fileManager}`, run: () => revealItemInDir(target.path), hidden: !inTauri },
+    { label: target.isFile ? "Open file" : "Open", run: () => void openPath(target.path).catch(() => {}), hidden: !inTauri },
+    {
+      label: target.isFile && isWindows ? "Open file location" : `Show in ${fileManager}`,
+      run: () => void revealItemInDir(target.path).catch(() => {}),
+      hidden: !inTauri,
+    },
     { label: "Copy path", run: () => copy(target.path), divider: true },
     { label: "Copy name", run: () => copy(target.name) },
-    { label: "Look inside this folder", run: () => onRankInside(target), hidden: target.id == null, divider: true },
-    { label: "Skip in future scans", run: () => onSkip(target) },
-    { label: `Move to ${trashName}…`, run: () => onTrash(target), danger: true, hidden: target.id == null || !inTauri, divider: true },
+    { label: "Look inside this folder", run: () => onRankInside(target), hidden: target.id == null || target.isFile, divider: true },
+    { label: "Skip in future scans", run: () => onSkip(target), hidden: target.isFile },
+    { label: `Move to ${trashName}…`, run: () => onTrash(target), danger: true, hidden: target.id == null || target.isFile || !inTauri, divider: true },
   ];
   const visible = actions.filter((a) => !a.hidden);
 
-  // Keep the menu on screen.
+  // Promote into the top layer (above open <dialog> modals) and keep on screen.
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
+    try {
+      if (!el.matches(":popover-open")) el.showPopover?.();
+    } catch {
+      /* browsers without Popover API stay fixed-positioned */
+    }
     const w = el.offsetWidth;
     const h = el.offsetHeight;
     setPos({
@@ -102,6 +120,7 @@ export function FolderMenu({
   return (
     <div
       ref={ref}
+      popover="manual"
       className="ctx-menu"
       role="menu"
       aria-label={target.name}

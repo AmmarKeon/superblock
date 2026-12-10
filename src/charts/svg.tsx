@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { bytes, compact, date, int, pct, pctOf } from "../lib/format";
 import { CATS, NEUTRAL, SEQ } from "../lib/palette";
 import { useTip, useWidth } from "./tip";
 import { pickKey } from "./HBars";
+import { sig, useReveal } from "../lib/motion";
 
 /** Clean tick values for a 0..max axis. */
 function ticks(max: number, count = 4): number[] {
@@ -20,6 +21,14 @@ function byteTicks(max: number, count = 4): number[] {
   if (max <= 0) return [0];
   const unit = 1024 ** Math.max(0, Math.floor(Math.log(max) / Math.log(1024)));
   return ticks(max / unit, count).map((t) => t * unit);
+}
+
+/** DrawSVG leaves its dash pattern behind; drop it so a resized line is never cut short. */
+function undraw(this: { targets(): unknown[] }) {
+  for (const t of this.targets() as SVGElement[]) {
+    t.style.removeProperty("stroke-dasharray");
+    t.style.removeProperty("stroke-dashoffset");
+  }
 }
 
 const MONTH = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric" });
@@ -47,11 +56,15 @@ export function Timeline({ months, span, onPick }: { months: number[]; span: num
   const slot = iw / Math.max(1, data.length);
   const bw = Math.min(24, Math.max(1, slot - 2));
   const y = (v: number) => pad.t + (h - pad.t - pad.b) * (1 - v / top);
+  const svg = useRef<SVGSVGElement>(null);
+  useReveal(svg, `timeline:${span}:${sig(months)}`, width > 0, (tl, q) => {
+    tl.from(q(".tl-bar"), { scaleY: 0, transformOrigin: "50% 100%", duration: 0.5, stagger: { amount: 0.35 }, clearProps: "transform" });
+  });
 
   return (
     <div className="chart" ref={ref} style={{ minHeight: h }} onPointerLeave={() => (hide(), setHover(null))}>
       {width > 0 && (
-        <svg width={width} height={h} role="img" aria-label="Size by month last modified">
+        <svg ref={svg} width={width} height={h} role="img" aria-label="Size by month last modified">
           {yt.map((t) => (
             <g key={t}>
               <line className="grid-line" x1={pad.l} x2={width - pad.r} y1={y(t)} y2={y(t)} />
@@ -69,6 +82,7 @@ export function Timeline({ months, span, onPick }: { months: number[]; span: num
               <g key={i}>
                 {bh > 0 && (
                   <path
+                    className="tl-bar"
                     d={`M${x},${h - pad.b} V${top + r} Q${x},${top} ${x + r},${top} H${x + bw - r} Q${x + bw},${top} ${x + bw},${top + r} V${h - pad.b} Z`}
                     fill={SEQ}
                     opacity={hover === null || hover === i ? 1 : 0.45}
@@ -121,6 +135,12 @@ export function Pareto({ points, marks }: { points: [number, number][]; marks: n
   const pts = points.filter((p) => p[0] >= 0.01);
   const line = pts.map((p, i) => `${i ? "L" : "M"}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join("");
   const area = pts.length ? `${line}L${x(100)},${y(0)}L${x(pts[0][0])},${y(0)}Z` : "";
+  const svg = useRef<SVGSVGElement>(null);
+  useReveal(svg, `pareto:${sig(marks)}`, width > 0 && pts.length > 1, (tl, q) => {
+    tl.from(q(".draw"), { drawSVG: "0%", duration: 0.9, ease: "power2.out", onComplete: undraw })
+      .from(q(".area"), { opacity: 0, duration: 0.6, clearProps: "opacity" }, 0.2)
+      .from(q(".mark"), { opacity: 0, y: 4, duration: 0.3, stagger: 0.1, clearProps: "opacity,transform" }, 0.55);
+  });
 
   return (
     <div
@@ -142,7 +162,7 @@ export function Pareto({ points, marks }: { points: [number, number][]; marks: n
       }}
     >
       {width > 0 && (
-        <svg width={width} height={h} role="img" aria-label="Share of space held by the largest folders">
+        <svg ref={svg} width={width} height={h} role="img" aria-label="Share of space held by the largest folders">
           {[0, 25, 50, 75, 100].map((t) => (
             <g key={t}>
               <line className="grid-line" x1={pad.l} x2={width - pad.r} y1={y(t)} y2={y(t)} />
@@ -156,12 +176,12 @@ export function Pareto({ points, marks }: { points: [number, number][]; marks: n
               {t}%
             </text>
           ))}
-          <path d={area} fill={SEQ} opacity={0.1} />
-          <path d={line} fill="none" stroke={SEQ} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+          <path className="area" d={area} fill={SEQ} opacity={0.1} />
+          <path className="draw" d={line} fill="none" stroke={SEQ} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
           {[50, 80].map((target, i) => {
             const mx = x(marks[i === 0 ? 0 : 1]);
             return (
-              <g key={target}>
+              <g key={target} className="mark">
                 <line x1={mx} x2={mx} y1={y(target)} y2={y(0)} stroke={NEUTRAL.guide} strokeWidth={1} />
                 <circle cx={mx} cy={y(target)} r={4} fill={SEQ} stroke="var(--surface)" strokeWidth={2} />
                 <text x={mx + 8} y={y(target) + 14} style={{ fill: "var(--ink-2)" }}>
@@ -207,6 +227,11 @@ export function ExtScatter({ exts, onPick }: { exts: Ext[]; onPick?: (cat: numbe
   const x = (v: number) => pad.l + ((Math.log10(v) - lx.min) / (lx.max - lx.min || 1)) * iw;
   const y = (v: number) => pad.t + ih * (1 - (Math.log10(v) - ly.min) / (ly.max - ly.min || 1));
   const clipId = "scatter-clip";
+  const svg = useRef<SVGSVGElement>(null);
+  useReveal(svg, `scatter:${sig(pts.map((p) => p.bytes))}`, width > 0 && pts.length > 0, (tl, q) => {
+    tl.from(q(".dot"), { opacity: 0, scale: 0.4, transformOrigin: "50% 50%", duration: 0.4, stagger: { amount: 0.4 }, clearProps: "opacity,transform" })
+      .from(q(".dot-label"), { opacity: 0, duration: 0.3, clearProps: "opacity" }, "-=0.2");
+  });
 
   // Lines of equal average file size: bytes = count × avg.
   const guides = [1024, 1024 ** 2, 1024 ** 3].filter((avg) => {
@@ -218,7 +243,7 @@ export function ExtScatter({ exts, onPick }: { exts: Ext[]; onPick?: (cat: numbe
     <div className="chart" ref={ref} style={{ minHeight: pts.length ? h : undefined }} onPointerLeave={() => (hide(), setHover(null))}>
       {pts.length === 0 && <div className="empty">No files with sizes to plot.</div>}
       {width > 0 && pts.length > 0 && (
-        <svg width={width} height={h} role="img" aria-label="File extensions by count and total size">
+        <svg ref={svg} width={width} height={h} role="img" aria-label="File extensions by count and total size">
           <defs>
             <clipPath id={clipId}>
               <rect x={pad.l} y={pad.t} width={iw} height={ih} />
@@ -273,6 +298,7 @@ export function ExtScatter({ exts, onPick }: { exts: Ext[]; onPick?: (cat: numbe
           {pts.map((p) => (
             <circle
               key={p.ext}
+              className="dot"
               cx={x(p.count)}
               cy={y(p.bytes)}
               r={hover === p.ext ? 7 : 5}
@@ -309,7 +335,7 @@ export function ExtScatter({ exts, onPick }: { exts: Ext[]; onPick?: (cat: numbe
             />
           ))}
           {pts.slice(0, 8).map((p) => (
-            <text key={`l${p.ext}`} x={x(p.count) + 9} y={y(p.bytes) + 4} style={{ fill: "var(--ink-2)" }}>
+            <text key={`l${p.ext}`} className="dot-label" x={x(p.count) + 9} y={y(p.bytes) + 4} style={{ fill: "var(--ink-2)" }}>
               {p.ext ? `.${p.ext}` : "none"}
             </text>
           ))}
@@ -348,6 +374,10 @@ export function Heatmap({
   onPick?: (row: number, col: number) => void;
 }) {
   const { show, hide, node } = useTip();
+  const grid = useRef<HTMLDivElement>(null);
+  useReveal(grid, `heatmap:${sig(values.flat())}`, true, (tl, q) => {
+    tl.from(q(".hm-cell"), { opacity: 0, duration: 0.35, stagger: { amount: 0.45, grid: "auto", from: "start" }, clearProps: "opacity" });
+  });
   const max = Math.max(1, ...values.flat());
   const total = values.flat().reduce((a, b) => a + b, 0);
   const shade = (v: number) => {
@@ -358,6 +388,7 @@ export function Heatmap({
   };
   return (
     <div
+      ref={grid}
       style={{ display: "grid", gridTemplateColumns: `minmax(120px, 160px) repeat(${cols.length}, 1fr)`, gap: 2 }}
       onPointerLeave={hide}
     >
@@ -380,7 +411,7 @@ export function Heatmap({
             return (
               <div
                 key={c.name}
-                className={pick ? "num pickable" : "num"}
+                className={pick ? "num hm-cell pickable" : "num hm-cell"}
                 {...(pick
                   ? { role: "button", tabIndex: 0, "aria-label": `${r.name}, last modified ${c.name.toLowerCase()}: ${bytes(v)}. Show in Folders`, onClick: pick, onKeyDown: pickKey(pick) }
                   : {})}
@@ -434,10 +465,15 @@ export function HistoryLine({ history }: { history: { at: number; total: number 
   const y = (v: number) => pad.t + ih * (1 - (v - lo) / (hi - lo));
   const path = history.map((p, i) => `${i ? "L" : "M"}${x(p.at)},${y(p.total)}`).join("");
   const yt = [lo, (lo + hi) / 2, hi];
+  const svg = useRef<SVGSVGElement>(null);
+  useReveal(svg, `history:${sig(history.map((p) => p.total))}`, width > 0 && history.length > 0, (tl, q) => {
+    tl.from(q(".draw"), { drawSVG: "0%", duration: 0.8, ease: "power2.out", onComplete: undraw })
+      .from(q(".dot"), { opacity: 0, duration: 0.3, stagger: { amount: 0.3 }, clearProps: "opacity" }, 0.2);
+  });
   return (
     <div className="chart" ref={ref} style={{ minHeight: h }} onPointerLeave={hide}>
       {width > 0 && (
-        <svg width={width} height={h} role="img" aria-label="Scanned size over time">
+        <svg ref={svg} width={width} height={h} role="img" aria-label="Scanned size over time">
           {yt.map((t) => (
             <g key={t}>
               <line className="grid-line" x1={pad.l} x2={width - pad.r} y1={y(t)} y2={y(t)} />
@@ -446,9 +482,9 @@ export function HistoryLine({ history }: { history: { at: number; total: number 
               </text>
             </g>
           ))}
-          <path d={path} fill="none" stroke={SEQ} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+          <path className="draw" d={path} fill="none" stroke={SEQ} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
           {history.map((p) => (
-            <circle key={`dot${p.at}`} cx={x(p.at)} cy={y(p.total)} r={4} fill={SEQ} stroke="var(--surface)" strokeWidth={2} pointerEvents="none" />
+            <circle key={`dot${p.at}`} className="dot" cx={x(p.at)} cy={y(p.total)} r={4} fill={SEQ} stroke="var(--surface)" strokeWidth={2} pointerEvents="none" />
           ))}
           {history.map((p, i) => (
             <circle

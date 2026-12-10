@@ -1,4 +1,4 @@
-import { Plot } from "@lucasmarkes/hairline/react";
+import { Branches, Plot } from "@lucasmarkes/hairline/react";
 import { Button } from "@astryxdesign/core/Button";
 import type { Growth } from "../lib/api";
 import { ago, bytes, date, int, plural, signedBytes } from "../lib/format";
@@ -49,10 +49,10 @@ export function GrowthView({ growth: g, onRescan, onFolders }: { growth: Growth 
           <div className="figures">
             <Fig label="Compared with" value={date(g.prev_at)} sub={ago(g.prev_at)} />
             <Fig label="Net change" value={signedBytes(net)} sub={net === 0 ? "no change" : undefined} />
-            <Fig label="Added" value={bytes(g.grew)} />
-            <Fig label="Freed" value={bytes(g.shrank)} />
-            <Fig label="New folders" value={int(g.new_folders)} sub="1 MB or more" />
-            <Fig label="Removed folders" value={int(g.gone_folders)} sub="1 MB or more" />
+            <Fig label="Added" value={bytes(g.grew)} count={g.grew} />
+            <Fig label="Freed" value={bytes(g.shrank)} count={g.shrank} />
+            <Fig label="New folders" value={int(g.new_folders)} count={g.new_folders} sub="1 MB or more" />
+            <Fig label="Removed folders" value={int(g.gone_folders)} count={g.gone_folders} sub="1 MB or more" />
           </div>
           <PanelNote about="these numbers">
             Added and Freed can both be large while the net change is small: you deleted one thing and something else grew.
@@ -100,7 +100,13 @@ export function GrowthView({ growth: g, onRescan, onFolders }: { growth: Growth 
 function Diverging({ rows, onPick }: { rows: Growth["rows"]; onPick: (r: Growth["rows"][number]) => void }) {
   const { show, hide, node } = useTip();
   const max = Math.max(1, ...rows.map((r) => Math.abs(r.delta)));
-  if (!rows.length) return <div className="state-box muted">No change over 1 MB</div>;
+  if (!rows.length)
+    return (
+      <div className="state-box">
+        <Art figure={Branches} width={110} label="A branch that merged back" plate="var(--surface)" />
+        <span className="muted">No change over 1 MB</span>
+      </div>
+    );
   return (
     <div className="hbars" onPointerLeave={hide}>
       {rows.map((r) => {

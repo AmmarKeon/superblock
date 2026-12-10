@@ -42,9 +42,9 @@ pub struct Drive {
 }
 
 #[cfg(windows)]
-pub use crate::fs_win::{Devices, disk_space, list_drives};
+pub use crate::fs_win::{Devices, disk_space, list_drives, list_entries};
 #[cfg(unix)]
-pub use crate::fs_unix::{Devices, disk_space, list_drives};
+pub use crate::fs_unix::{Devices, disk_space, list_drives, list_entries};
 // Used only by duplicate finding (dupes.rs), the one place file contents are read.
 #[cfg(windows)]
 pub use crate::fs_win::{clone_id, drive_profile, file_stamp, open_for_hash};

@@ -6,7 +6,6 @@ import { CATS } from "../lib/palette";
 import { useShown, useUi, type WidgetDef } from "../lib/ui";
 import { HBars, pickKey } from "../charts/HBars";
 import { ExtScatter } from "../charts/svg";
-import { CatLegend } from "../components/ToggleLegend";
 import { PanelHead } from "../components/Help";
 import type { FolderIntent } from "./Folders";
 
@@ -18,7 +17,7 @@ export const TYPES_WIDGETS: WidgetDef[] = [
 
 export function Types({ summary: s, onFolders }: { summary: Summary; scanId: number; onFolders: (i: FolderIntent) => void }) {
   const shown = useShown("types");
-  const { hiddenCats } = useUi();
+  const { hiddenCats, showAllCats } = useUi();
   const [by, setBy] = useState<"bytes" | "files">("bytes");
   const visible = (cat: number) => !hiddenCats.includes(cat);
   const order = CATS.map((c, i) => ({ ...c, i, bytes: s.cats[i], files: s.cat_files[i] }))
@@ -39,7 +38,7 @@ export function Types({ summary: s, onFolders }: { summary: Summary; scanId: num
               <SegmentedControlItem value="files" label="Count" />
             </SegmentedControl>
           </PanelHead>
-          <div className="head-figs num" style={{ marginBottom: 14 }}>
+          <div className="head-figs num" style={{ marginBottom: 16 }}>
             <span>
               <b>{bytes(shownBytes)}</b> shown
             </span>
@@ -50,6 +49,12 @@ export function Types({ summary: s, onFolders }: { summary: Summary; scanId: num
               <b>{shownFiles ? bytes(shownBytes / shownFiles) : "–"}</b> average
             </span>
           </div>
+          {hiddenCats.length > 0 && (
+            <div className="filter-pill num">
+              <span>Hiding {plural(hiddenCats.length, "file type")}.</span>
+              <button className="link-btn" onClick={showAllCats}>Show all</button>
+            </div>
+          )}
           <HBars
             items={order.map((c) => ({
               key: c.name,
@@ -69,7 +74,6 @@ export function Types({ summary: s, onFolders }: { summary: Summary; scanId: num
               },
             }))}
           />
-          <CatLegend present={(i) => s.cats[i] > 0 || s.cat_files[i] > 0} />
         </section>
       )}
 

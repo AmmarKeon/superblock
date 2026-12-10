@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Dialog } from "@astryxdesign/core/Dialog";
 import { Button } from "@astryxdesign/core/Button";
-import { Hub, Loupe, Drawer } from "@lucasmarkes/hairline/react";
+import { Cabinet, Loupe, Drawer } from "@lucasmarkes/hairline/react";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { Drive } from "../lib/api";
 import { inTauri } from "../lib/api";
@@ -59,7 +59,7 @@ export function ScanDialog({
           onConfirm(target.roots, exclude);
         }}
       >
-        <Art figure={multi ? Hub : Loupe} width={150} label={multi ? "Connected nodes" : "A magnifying glass"} plate="var(--raised)" />
+        <Art figure={multi ? Cabinet : Loupe} width={150} label={multi ? "A rack of drives" : "A magnifying glass"} plate="var(--raised)" />
         <h2 className="dialog-title">{target.title}</h2>
 
         {ds.length > 0 && (

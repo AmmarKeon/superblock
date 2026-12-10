@@ -3,6 +3,8 @@ import { Dialog } from "@astryxdesign/core/Dialog";
 import { Button } from "@astryxdesign/core/Button";
 import { readPref, writePref } from "../lib/prefs";
 import { useUi } from "../lib/ui";
+import { Exploded } from "@lucasmarkes/hairline/react";
+import { Art } from "./Art";
 
 const KEY = "welcomed";
 
@@ -24,6 +26,7 @@ export function Welcome() {
   return (
     <Dialog isOpen onOpenChange={(o) => !o && answer("full")} width={480} purpose="form" aria-label="How much do you want to see?">
       <div className="scan-dialog">
+        <Art figure={Exploded} width={150} label="An app window in layers" plate="var(--raised)" />
         <h2 className="dialog-title">How much do you want to see?</h2>
         <p className="panel-sub">
           Superblock shows where your disk space went. Keep it simple for the main charts with a plain explanation under each, or see every chart and number. You can switch any time, in the bar above the results or in Settings.
