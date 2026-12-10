@@ -6,7 +6,9 @@
 set -euo pipefail
 REPO="$1"
 TAG="$2"
-ID=$(gh api "repos/$REPO/releases/tags/$TAG" -q .id 2>/dev/null || gh api "repos/$REPO/releases" -q ".[] | select(.tag_name==\"$TAG\") | .id" | head -1)
+# Drafts can't be looked up by tag, so find the release by listing.
+ID=$(gh api --paginate "repos/$REPO/releases" | jq -r --arg tag "$TAG" '.[] | select(.tag_name==$tag) | .id' | head -1 || true)
+[ -n "$ID" ] || { echo "No release for $TAG"; exit 1; }
 
 name_for() {
   case "$1" in
@@ -80,7 +82,8 @@ done < <(jq -r '.platforms | to_entries[] | "\(.key) \(.value.url) \(if (.value.
 echo "Every URL in latest.json is good$([ "$DRAFT" = "true" ] && echo " (draft: the links go live when the release is published)" || true)"
 
 DL="https://github.com/$REPO/releases/download/$TAG"
-BODY=$(cat <<EOF
+NOTES=$(jq -r '.notes // ""' "$WORK/latest.json")
+TABLE=$(cat <<EOF
 ## Which file do I need?
 
 | Your computer | Download | |
@@ -104,4 +107,11 @@ The \`.app.tar.gz\` files, the \`.sig\` files and \`latest.json\` are what Super
 The \`.AppImage.zsync\` file lets [AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate) or Gear Lever update the AppImage in place. You don't need to download it.
 EOF
 )
+if [ -n "$NOTES" ]; then
+  BODY="$NOTES
+
+$TABLE"
+else
+  BODY="$TABLE"
+fi
 gh api -X PATCH "repos/$REPO/releases/$ID" -f body="$BODY" -q '.html_url'
