@@ -65,7 +65,13 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: Superblock ${{ github.ref_name }}
-          releaseBody: Download the installer for your system below.
+          releaseBody: |
+            What's new in Superblock 1.1:
+
+            - Expandable folder & file view across every Folders ranking — inspect individual files inline and in the details panel, with right-click Open and Open file location everywhere folders and files appear
+            - New Duplicates tab to find identical files and duplicate folders across all drives, with safe move to Recycle Bin / Trash
+            - More settings and customization: light theme, Simple / Full / Custom view modes, per-tab widget toggles, download sources, and scrollable Settings
+            - Faster scanning, file listing, and searching across the app
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}

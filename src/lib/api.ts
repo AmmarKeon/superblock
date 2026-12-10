@@ -88,6 +88,8 @@ export type Query = {
 };
 export type TopResult = { rows: FolderRow[]; matched: number; matched_key_sum: number };
 export type Detail = { folder: FolderRow; crumbs: { id: number; name: string }[]; children: FolderRow[] };
+export type FileItem = { name: string; path: string; size: number; mtime: number; cat: number; cloud: boolean };
+export type FolderFiles = { files: FileItem[]; total_files: number; total_bytes: number };
 
 export type GrowthRow = { path: string; before: number; after: number; delta: number };
 export type Growth = {
@@ -215,6 +217,7 @@ const tauriApi = {
   summary: () => invoke<Summary>("get_summary"),
   top: (query: Query) => invoke<TopResult>("top_folders", { query }),
   detail: (id: number) => invoke<Detail>("folder_detail", { id }),
+  folderFiles: (id: number, limit?: number) => invoke<FolderFiles>("folder_files", { id, limit }),
   growth: () => invoke<Growth | null>("get_growth"),
   /** Download sources (off until the user turns them on in Settings). */
   sourcesForFolder: (id: number) => invoke<SourceList>("sources_for_folder", { id }),

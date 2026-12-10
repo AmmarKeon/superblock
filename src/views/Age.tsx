@@ -87,23 +87,19 @@ export function Age({ summary: s, scanId, onFolders }: { summary: Summary; scanI
 
   return (
     <div className="grid">
-      <section className="panel span-12">
-        <div className="panel-head">
-          <div>
-            <SegmentedControl label="Age measure" size="sm" value={opened ? "opened" : "changed"} onChange={(v) => setPick(v as "changed" | "opened")}>
-              <SegmentedControlItem value="changed" label="Last changed" />
-              <SegmentedControlItem value="opened" label="Last opened" />
-            </SegmentedControl>
-            <p className="panel-sub" style={{ marginTop: 8 }}>
-              {pick === "opened" && !canOpened
-                ? `Last opened isn't available here: ${noOpenedReason(s)} Showing last changed.`
-                : opened
-                  ? `When files were last opened, as the system recorded it. ${note}`.trim()
-                  : "When files were last written to. Last opened can differ: a photo you look at every week may not have changed in years."}
-            </p>
-          </div>
-        </div>
-      </section>
+      <div className="measure-bar span-12">
+        <SegmentedControl label="Age measure" size="sm" value={opened ? "opened" : "changed"} onChange={(v) => setPick(v as "changed" | "opened")}>
+          <SegmentedControlItem value="changed" label="Last changed" />
+          <SegmentedControlItem value="opened" label="Last opened" />
+        </SegmentedControl>
+        <p className="panel-sub">
+          {pick === "opened" && !canOpened
+            ? `Last opened isn't available here: ${noOpenedReason(s)} Showing last changed.`
+            : opened
+              ? `When files were last opened, as the system recorded it. ${note}`.trim()
+              : "When files were last written to. Last opened can differ: a photo you look at every week may not have changed in years."}
+        </p>
+      </div>
 
       {shown("figures") && (
         <section className="panel span-12">

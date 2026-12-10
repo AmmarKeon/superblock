@@ -1,14 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog } from "@astryxdesign/core/Dialog";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Basket, Loupe, Query, Settle } from "@lucasmarkes/hairline/react";
-import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
 import {
   api,
-  inTauri,
   onDupes,
   DEFAULT_DUPE_MIN,
   DUPE_MIN_KEY,
@@ -17,7 +15,6 @@ import {
   type DupeEstimate,
   type DupeFolder,
   type DupeLinked,
-  type DupeLoc,
   type DupeOverview,
   type DupePlan,
   type DupeProgress,
@@ -28,10 +25,9 @@ import {
 import { ago, bytes, int, pct, plural } from "../lib/format";
 import { CATS } from "../lib/palette";
 import { usePref } from "../lib/prefs";
-import { fileManager, trashName, useShown, useUi, type WidgetDef } from "../lib/ui";
+import { trashName, useShown, useUi, type WidgetDef } from "../lib/ui";
 import { HBars } from "../charts/HBars";
-import { CatLegend } from "../components/ToggleLegend";
-import { folderAttrs } from "../components/FolderMenu";
+import { fileAttrs, folderAttrs } from "../components/FolderMenu";
 import { Art } from "../components/Art";
 import { Fig } from "./Overview";
 
@@ -329,12 +325,12 @@ function Results({
   onKeep: (ids: number[]) => void;
 }) {
   const t = ov.totals;
+  const { showAllCats } = useUi();
   const [f, setF] = useState<Filters>({ search: "", cat: null, drive: null, min: 0 });
   const [sets, setSets] = useState<{ rows: DupeSet[]; matched: number; matched_reclaimable: number } | null>(null);
   const [folders, setFolders] = useState<DupeFolder[]>([]);
   const [linked, setLinked] = useState<DupeLinked[]>([]);
   const [open, setOpen] = useState<Set<number>>(new Set());
-  const [menu, setMenu] = useState<{ x: number; y: number; loc: DupeLoc } | null>(null);
   const debounced = useDebounced(f.search, 200);
   // Set numbers are reassigned after copies move, so an open row would point at a different set.
   useEffect(() => setOpen(new Set()), [refresh]);
@@ -401,17 +397,18 @@ function Results({
 
       {shown("figures") && (
         <section className="panel span-12">
-          <p className="lede">
-            <b>{bytes(t.bytes)}</b> is in <b>{plural(t.files, "duplicate file")}</b>. Keeping one copy of each frees <b>{bytes(t.reclaimable)}</b>
-            {summaryTotal > 0 && <> ({pct(t.reclaimable, summaryTotal)} of what was scanned)</>}.
-          </p>
           <div className="figures">
-            <Fig label="Space you could free" value={bytes(t.reclaimable)} count={t.reclaimable} sub="by keeping one copy of each" />
-            <Fig label="Duplicate files" value={int(t.files)} sub={plural(t.sets, "set")} />
-            <Fig label="Duplicate folders" value={int(t.folders)} sub={t.folders ? `${bytes(t.folder_reclaimable)} to free` : "none found"} />
-            <Fig label="Share space already" value={int(t.linked)} sub="linked, use no extra space" title="Hard links and clones: several names for one copy on the drive. They are not counted as duplicates." />
+            <Fig
+              label="Space you could free"
+              value={bytes(t.reclaimable)}
+              count={t.reclaimable}
+              sub={summaryTotal > 0 ? `${pct(t.reclaimable, summaryTotal)} of scanned, keeping one copy` : "by keeping one copy of each"}
+            />
+            <Fig label="Duplicate files" value={int(t.files)} count={t.files} sub={`${plural(t.sets, "set")} · ${bytes(t.bytes)} total`} />
+            <Fig label="Duplicate folders" value={int(t.folders)} count={t.folders} sub={t.folders ? `${bytes(t.folder_reclaimable)} to free` : "none found"} />
+            <Fig label="Share space already" value={int(t.linked)} count={t.linked} sub="linked, use no extra space" title="Hard links and clones: several names for one copy on the drive. They are not counted as duplicates." />
           </div>
-          <p className="panel-sub" style={{ marginTop: 14 }}>
+          <p className="panel-sub" style={{ marginTop: 16 }}>
             Compared files of {SIZE_LABELS[ov.min_size] ?? bytes(ov.min_size)} or more; {bytes(ov.bytes_read)} read.
             {ov.unreadable > 0 && <> {plural(ov.unreadable, "file")} could not be read.</>}
             {ov.cloud_skipped > 0 && <> {plural(ov.cloud_skipped, "cloud-only file")} left alone, never downloaded.</>}{" "}
@@ -428,7 +425,12 @@ function Results({
               <p className="panel-sub">What keeping one copy of each set would free, by kind of file.</p>
             </div>
           </div>
-          <CatLegend present={(i) => (ov.by_cat[i]?.files ?? 0) > 0} />
+          {hiddenCats.length > 0 && (
+            <div className="filter-pill num">
+              <span>Hiding {plural(hiddenCats.length, "file type")}.</span>
+              <button className="link-btn" onClick={showAllCats}>Show all</button>
+            </div>
+          )}
           <HBars
             items={catRows
               .filter((c) => !hiddenCats.includes(c.cat))
@@ -654,9 +656,9 @@ function Results({
                   {isOpen && (
                     <div className="dupe-locs">
                       {s.locs.map((l) => (
-                        <div key={l.path} className="dupe-loc" onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setMenu({ x: e.clientX, y: e.clientY, loc: l }); }}>
+                        <div key={l.path} className="dupe-loc" {...fileAttrs({ path: l.path, name: l.name }, bytes(l.size))}>
                           <span className="dupe-drive">{driveName(ov.roots[l.root] ?? "")}</span>
-                          <span className="dupe-folder path-line" {...folderAttrs({ path: l.folder, name: l.folder.split(/[\\/]/).pop(), id: l.node })} onContextMenu={(e) => e.stopPropagation()} title={l.folder}>
+                          <span className="dupe-folder path-line" title={l.path}>
                             <bdi dir="auto">{l.folder}</bdi>
                           </span>
                           <span className="faint num dupe-when">{ago(l.mtime)}</span>
@@ -698,7 +700,7 @@ function Results({
                 </div>
                 <div className="dupe-locs">
                   {l.locs.map((x) => (
-                    <div key={x.path} className="dupe-loc">
+                    <div key={x.path} className="dupe-loc" {...fileAttrs({ path: x.path, name: x.name }, bytes(x.size))}>
                       <span className="dupe-drive">{driveName(ov.roots[x.root] ?? "")}</span>
                       <span className="dupe-folder path-line" title={x.path}>
                         <bdi dir="auto">{x.path}</bdi>
@@ -711,8 +713,6 @@ function Results({
           </ul>
         </section>
       )}
-
-      {menu && <CopyMenu at={{ x: menu.x, y: menu.y }} loc={menu.loc} onClose={() => setMenu(null)} />}
     </>
   );
 }
@@ -724,65 +724,6 @@ function useDebounced<T>(value: T, ms: number): T {
     return () => clearTimeout(id);
   }, [value, ms]);
   return v;
-}
-
-/** Right-click on one copy: open it, find it, copy its path. */
-function CopyMenu({ at, loc, onClose }: { at: { x: number; y: number }; loc: DupeLoc; onClose: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState(at);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    setPos({ x: Math.max(8, Math.min(at.x, window.innerWidth - el.offsetWidth - 8)), y: Math.max(8, Math.min(at.y, window.innerHeight - el.offsetHeight - 8)) });
-    el.querySelector<HTMLButtonElement>("button")?.focus();
-  }, [at]);
-  useEffect(() => {
-    const close = (e: Event) => {
-      if (e instanceof KeyboardEvent && e.key !== "Escape") return;
-      if (e.type === "pointerdown" && ref.current?.contains(e.target as Node)) return;
-      onClose();
-    };
-    window.addEventListener("pointerdown", close, true);
-    window.addEventListener("keydown", close);
-    window.addEventListener("blur", close);
-    window.addEventListener("resize", close);
-    return () => {
-      window.removeEventListener("pointerdown", close, true);
-      window.removeEventListener("keydown", close);
-      window.removeEventListener("blur", close);
-      window.removeEventListener("resize", close);
-    };
-  }, [onClose]);
-  const items: { label: string; run: () => void; hidden?: boolean }[] = [
-    { label: "Open file", run: () => openPath(loc.path), hidden: !inTauri },
-    { label: `Show in ${fileManager}`, run: () => revealItemInDir(loc.path), hidden: !inTauri },
-    { label: "Copy path", run: () => void navigator.clipboard?.writeText(loc.path).catch(() => {}) },
-  ];
-  return (
-    <div ref={ref} className="ctx-menu" role="menu" aria-label={loc.name} style={{ left: pos.x, top: pos.y }} onContextMenu={(e) => e.preventDefault()}>
-      <div className="ctx-head">
-        <span className="ctx-name" title={loc.name}>
-          <bdi dir="auto">{loc.name}</bdi>
-        </span>
-        <span className="num faint">{bytes(loc.size)}</span>
-      </div>
-      {items
-        .filter((i) => !i.hidden)
-        .map((i) => (
-          <button
-            key={i.label}
-            role="menuitem"
-            className="ctx-item"
-            onClick={() => {
-              onClose();
-              i.run();
-            }}
-          >
-            {i.label}
-          </button>
-        ))}
-    </div>
-  );
 }
 
 type RuleKind = "newest" | "oldest" | "shortest" | "drive" | "manual";
@@ -920,7 +861,7 @@ function KeepDialog({ sets, overview, onClose, onDone }: { sets: number[]; overv
                 {copies.map(({ i, l }) => {
                   const keeps = i === r.item.keep;
                   return (
-                    <label key={i} className={`keep-row${keeps ? " keeps" : ""}`}>
+                    <label key={i} className={`keep-row${keeps ? " keeps" : ""}`} {...fileAttrs({ path: l.path, name: r.name }, bytes(r.size))}>
                       {kind === "manual" ? (
                         <input type="radio" name={`keep-${r.item.set}`} checked={keeps} onChange={() => setManual({ ...manual, [r.item.set]: i })} />
                       ) : (

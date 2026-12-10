@@ -20,9 +20,9 @@ export function DuplicateSettings() {
           ))}
         </SegmentedControl>
       </div>
-      <div className="muted">
+      <p className="panel-sub">
         Takes effect on the next scan. Superblock only reads file contents when you press Find duplicates on the Duplicates tab, and only to compare files that might be identical.
-      </div>
+      </p>
     </section>
   );
 }

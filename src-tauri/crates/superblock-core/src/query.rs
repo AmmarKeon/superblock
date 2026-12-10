@@ -1,8 +1,8 @@
 //! Read-only views over a finished scan, shaped for the UI.
 
-use crate::fsys;
+use crate::fsys::{self, EntryKind, SEP};
 use crate::opened::UsedSource;
-use crate::scan::{category, now_unix, Node, Scan, AGES, CATS};
+use crate::scan::{category, ext_of, now_unix, Node, Scan, AGES, CATS};
 
 const YEAR: i64 = 365 * 86_400;
 
@@ -451,4 +451,87 @@ pub fn detail(scan: &Scan, id: u32) -> Option<Detail> {
         .map(|&c| row(scan, c, scan.nodes[c as usize].size))
         .collect();
     Some(Detail { folder: row(scan, id, n.size), crumbs, children })
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct FileItem {
+    pub name: String,
+    pub path: String,
+    pub size: u64,
+    pub mtime: i64,
+    pub cat: usize,
+    pub cloud: bool,
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct FolderFiles {
+    pub files: Vec<FileItem>,
+    pub total_files: usize,
+    pub total_bytes: u64,
+}
+
+/// Lists the files sitting directly inside `dir`, largest first.
+/// Reads directory metadata only (never opens file contents).
+pub fn list_folder_files(dir: &str, limit: usize) -> Result<FolderFiles, String> {
+    let entries = fsys::list_entries(dir).map_err(|code| {
+        let err = std::io::Error::from_raw_os_error(code as i32);
+        format!("Could not read folder: {err}")
+    })?;
+    let mut files = Vec::new();
+    let mut total_bytes = 0u64;
+    let ends_sep = dir.ends_with(SEP) || dir.ends_with('/');
+    for e in entries {
+        let cloud = match e.kind {
+            EntryKind::File => false,
+            EntryKind::Cloud => true,
+            EntryKind::Dir | EntryKind::Skip => continue,
+        };
+        if !cloud {
+            total_bytes += e.size;
+        }
+        let cat = category(&ext_of(&e.name));
+        let path = if ends_sep { format!("{dir}{}", e.name) } else { format!("{dir}{SEP}{}", e.name) };
+        files.push(FileItem { name: e.name, path, size: e.size, mtime: e.mtime, cat, cloud });
+    }
+    let total_files = files.len();
+    let cap = limit.clamp(1, 5_000);
+    // Non-cloud files first (largest first), then cloud placeholders by reported size.
+    let order = |a: &FileItem, b: &FileItem| {
+        a.cloud.cmp(&b.cloud).then_with(|| b.size.cmp(&a.size)).then_with(|| a.name.cmp(&b.name))
+    };
+    if files.len() > cap {
+        files.select_nth_unstable_by(cap, order);
+        files.truncate(cap);
+    }
+    files.sort_unstable_by(order);
+    Ok(FolderFiles { files, total_files, total_bytes })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn list_folder_files_sorts_categorizes_and_caps() {
+        let dir = std::env::temp_dir().join(format!("superblock_test_files_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("nested")).unwrap();
+        fs::write(dir.join("small.txt"), vec![0u8; 10]).unwrap();
+        fs::write(dir.join("movie.mp4"), vec![0u8; 400]).unwrap();
+        fs::write(dir.join("archive.zip"), vec![0u8; 200]).unwrap();
+        fs::write(dir.join("nested").join("ignored.bin"), vec![0u8; 999]).unwrap();
+
+        let res = list_folder_files(dir.to_str().unwrap(), 2).unwrap();
+        assert_eq!(res.total_files, 3);
+        assert_eq!(res.total_bytes, 610);
+        assert_eq!(res.files.len(), 2);
+        assert_eq!(res.files[0].name, "movie.mp4");
+        assert_eq!(res.files[0].size, 400);
+        assert_eq!(res.files[0].cat, category("mp4"));
+        assert_eq!(res.files[1].name, "archive.zip");
+        assert_eq!(res.files[1].cat, category("zip"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

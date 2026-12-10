@@ -2,6 +2,7 @@ import { Terrain } from "@lucasmarkes/hairline/react";
 import { Button } from "@astryxdesign/core/Button";
 import type { Drive } from "../lib/api";
 import { bytes, pct, plural } from "../lib/format";
+import { folderAttrs } from "../components/FolderMenu";
 import { Art } from "../components/Art";
 
 const KIND: Record<string, string> = {
@@ -51,7 +52,13 @@ export function Home({
           {list.map((d) => {
             const used = d.total - d.free;
             return (
-              <button key={d.root} className="drive-card" title={d.label ? `${d.root} ${d.label}` : d.root} onClick={() => onDrive(d)}>
+              <button
+                key={d.root}
+                className="drive-card"
+                title={d.label ? `${d.root} ${d.label}` : d.root}
+                onClick={() => onDrive(d)}
+                {...folderAttrs({ path: d.root, name: d.label ? `${d.root} ${d.label}` : d.root }, bytes(used))}
+              >
                 <div className="card-top">
                   <span className="letter">{d.root.length <= 3 ? d.root.slice(0, 2) : d.root}</span>
                   <span className="faint num">{pct(used, d.total)}</span>

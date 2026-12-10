@@ -1,22 +1,32 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Button } from "@astryxdesign/core/Button";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Plug, Query as QueryArt } from "@lucasmarkes/hairline/react";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { api, inTauri, type UsedSource, type Detail, type FolderRow, type Mode, type Query, type Sort, type Summary } from "../lib/api";
+import { openPath } from "@tauri-apps/plugin-opener";
+import { api, inTauri, type Detail, type FolderRow, type Mode, type Query, type Sort, type Summary } from "../lib/api";
 import { ago, bytes, int, pct, plural } from "../lib/format";
 import { AGES, CATS } from "../lib/palette";
-import { fileManager, isWindows, useShown, useUi, type WidgetDef } from "../lib/ui";
-import { anyOpened, noOpenedReason, openedNote, openedUsable, reasonText, sourceFor } from "../lib/opened";
+import { isWindows, useShown, useUi, type WidgetDef } from "../lib/ui";
+import { anyOpened, noOpenedReason, openedNote } from "../lib/opened";
 import { usePref } from "../lib/prefs";
-import { ChevronDownIcon, XIcon } from "../lib/icons";
-import { SegBar, type Seg } from "../charts/SegBar";
+import { ChevronDownIcon, ChevronRightIcon, FileIcon, FolderIcon, XIcon } from "../lib/icons";
+import {
+  fileAgeBucket,
+  flattenTree,
+  folderIdFromKey,
+  folderKey,
+  INLINE_FILE_PAGE,
+  INLINE_FILE_STEP,
+  type FileLoad,
+  type FolderLoad,
+  type TreeItem,
+} from "../lib/folderTree";
+import { SegBar } from "../charts/SegBar";
 import { CatLegend } from "../components/ToggleLegend";
-import { folderAttrs } from "../components/FolderMenu";
+import { fileAttrs, folderAttrs } from "../components/FolderMenu";
+import { ageSegs, catSegs, FolderDetail } from "../components/FolderDetail";
 import { Art } from "../components/Art";
-import { DownloadedFrom } from "../components/DownloadedFrom";
 
 export const FOLDERS_WIDGETS: WidgetDef[] = [
   { id: "detail", label: "Folder details panel", group: "Lists", simple: true },
@@ -25,10 +35,11 @@ export const FOLDERS_WIDGETS: WidgetDef[] = [
   { id: "d-type", label: "Details: file types", group: "Charts" },
   { id: "d-age", label: "Details: last modified", group: "Charts" },
   { id: "d-children", label: "Details: subfolders", group: "Lists", simple: true },
+  { id: "d-files", label: "Details: largest files", group: "Lists", simple: true },
 ];
 
 type ColorBy = "type" | "age";
-/** "browse" walks the tree one level at a time, like a file manager; the others rank the whole scan. */
+/** "browse" walks the tree inline like an explorer; the others rank the whole scan. */
 export type ShowMode = "browse" | Mode;
 
 /**
@@ -47,7 +58,7 @@ export const RANK_OPTIONS: { value: Sort; label: string; title: string; unit: st
 ];
 
 export const SHOW_OPTIONS: { value: ShowMode; label: string; title: string }[] = [
-  { value: "browse", label: "Browse", title: "One level at a time, like a file manager" },
+  { value: "browse", label: "Browse", title: "Expandable folder and file tree" },
   { value: "hotspot", label: "Hotspots", title: "Folders where the space really sits" },
   { value: "total", label: "All folders", title: "Every folder in the scan, ranked" },
   { value: "own", label: "Directly inside", title: "Ranked by the files sitting directly in each folder, not in its subfolders" },
@@ -55,7 +66,7 @@ export const SHOW_OPTIONS: { value: ShowMode; label: string; title: string }[] =
 
 /** The named questions above the folder list. Each one sets Show and Rank by. */
 export const QUESTIONS: { id: string; label: string; mode: ShowMode; sort: Sort; help: string }[] = [
-  { id: "biggest", label: "Biggest", mode: "browse", sort: "size", help: "Your folders one level at a time, biggest first, like a file manager. Click a folder to go inside." },
+  { id: "biggest", label: "Biggest", mode: "browse", sort: "size", help: "Your folders and files as an expandable tree, biggest first. Click a folder to expand it; double-click to focus inside." },
   {
     id: "hotspots",
     label: "Where the space is",
@@ -71,7 +82,7 @@ export const QUESTIONS: { id: string; label: string; mode: ShowMode; sort: Sort;
     help: "Folders where nothing inside changed for over a year. Each is listed once, without its subfolders. Good candidates to archive.",
   },
   { id: "old", label: "Old files", mode: "hotspot", sort: "cold", help: "Folders holding the most files last changed over a year ago, even when newer files sit beside them. Check before deleting." },
-  { id: "files", label: "Most files", mode: "browse", sort: "files", help: "Folders with the most files, one level at a time. Thousands of small files slow down copies and backups." },
+  { id: "files", label: "Most files", mode: "browse", sort: "files", help: "Folders with the most files as an expandable tree. Thousands of small files slow down copies and backups." },
 ];
 const TYPE_HELP = "Folders holding the most of one kind of file, such as video or apps.";
 
@@ -89,27 +100,17 @@ export type FolderIntent =
 /** Rows fetched when an age filter re-ranks the list here: the engine ranks by size or type, not by one age range. */
 const AGE_FETCH = 5000;
 
-function catSegs(f: FolderRow, hidden: number[]): Seg[] {
-  return CATS.map((c, i) => ({
-    value: hidden.includes(i) ? 0 : f.cat[i],
-    color: c.color,
-    tip: { title: c.name, rows: [["Size", bytes(f.cat[i])], ["Share", pct(f.cat[i], f.size)]] },
-  }));
-}
-
-function ageSegs(f: FolderRow, opened = false): Seg[] {
-  const by = opened ? f.used_age : f.age;
-  return AGES.map((a, i) => ({
-    value: by[i],
-    color: a.color,
-    tip: { title: `${opened ? "Last opened" : "Last modified"} ${a.name.toLowerCase()}`, rows: [["Size", bytes(by[i])], ["Share", pct(by[i], f.size)]] },
-  }));
-}
-
 const samePath = (a: string, b: string) => {
   const norm = (p: string) => (isWindows ? p.toLowerCase() : p).replace(/(.)[\\/]+$/, "$1");
   return norm(a) === norm(b);
 };
+
+function applyAgeRank(rows: FolderRow[], sort: Sort, cat: number, age: number): { rows: FolderRow[]; matched: number; sum: number } {
+  const keyOf = (f: FolderRow) => (sort === "cat" ? (f.size ? (f.cat[cat] * f.age[age]) / f.size : 0) : f.age[age]);
+  const all = rows.map((f) => ({ ...f, key: keyOf(f) })).filter((f) => f.key > 0);
+  all.sort((a, b) => b.key - a.key);
+  return { rows: all, matched: all.length, sum: all.reduce((a, f) => a + f.key, 0) };
+}
 
 export function Folders({
   summary,
@@ -129,7 +130,7 @@ export function Folders({
   const [modeRaw, setMode] = usePref<ShowMode>("folders-mode", "browse");
   const mode: ShowMode = SHOW_OPTIONS.some((o) => o.value === modeRaw) ? modeRaw : "browse";
   const browse = mode === "browse";
-  // The folder being browsed; 0 is the scan root.
+  // The focused folder in browse mode; 0 is the scan root.
   const [cwd, setCwd] = useState(0);
   const [cwdDetail, setCwdDetail] = useState<Detail | null>(null);
   const [sortRaw, setSort] = usePref<Sort>("folders-sort", "size");
@@ -154,14 +155,28 @@ export function Folders({
   const [debounced, setDebounced] = useState("");
   const [result, setResult] = useState<{ rows: FolderRow[]; matched: number; sum: number; partial: boolean } | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
+
+  // Inline tree state: expanded row keys (`f:<id>`, `g:<id>`), loaded children and direct files.
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [childrenCache, setChildrenCache] = useState<Map<number, FolderLoad>>(() => new Map());
+  const [filesCache, setFilesCache] = useState<Map<number, FileLoad>>(() => new Map());
+  const childrenRef = useRef(childrenCache);
+  childrenRef.current = childrenCache;
+  const filesRef = useRef(filesCache);
+  filesRef.current = filesCache;
+  const epochRef = useRef(0);
+
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const scrollTo = useRef<number | null>(null);
   // Only the first render of a result set staggers in; refinements swap instantly.
   const [stagger, setStagger] = useState(true);
+
+  const isBrowseRoot = browse && !debounced;
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(search), 150);
@@ -172,11 +187,13 @@ export function Folders({
     if (searchNonce) searchRef.current?.focus();
   }, [searchNonce]);
 
-  /** Go into a folder (browse mode). */
+  /** Focus / zoom into a folder (browse mode). */
   const enter = (id: number) => {
     setMode("browse");
     setCwd(id);
     setSelected(null);
+    setSelectedKey(null);
+    setExpanded(new Set());
     setSearch("");
     setDebounced("");
     setFromGrowth(null);
@@ -191,8 +208,10 @@ export function Folders({
     setFromGrowth(null);
     setDepth("any");
     setAtDepth(null);
+    setExpanded(new Set());
     if (q.mode !== "browse") setCwd(0);
     setSelected(select ?? null);
+    setSelectedKey(select != null ? folderKey(select) : null);
     scrollTo.current = select ?? null;
   };
 
@@ -211,12 +230,10 @@ export function Folders({
       setSort("size");
       setAge(null);
       enter(intent.id);
-    }
-    else if (intent.kind === "question") {
+    } else if (intent.kind === "question") {
       const q = QUESTIONS.find((x) => x.id === intent.id);
       if (q) ask(q, intent.select);
     } else if (intent.kind === "filter") {
-      // Where the bytes live (hotspots), ranked by the type picked, re-ranked here by the age picked.
       ask({ mode: "hotspot", sort: intent.cat != null ? "cat" : "size" });
       if (intent.cat != null) setCat(intent.cat);
       setAge(intent.age ?? null);
@@ -239,13 +256,28 @@ export function Folders({
     }
   }, [intent]);
 
-  // A new scan starts browsing from its root again (not on first show: a chart may have just sent you inside a folder).
+  // A new scan resets the tree and file caches (not on first show: a chart may have just sent you inside a folder).
   const firstScan = useRef(scanId);
   useEffect(() => {
+    setFilesCache(new Map());
+    setChildrenCache(new Map());
     if (firstScan.current === scanId) return;
     setCwd(0);
     setSelected(null);
+    setSelectedKey(null);
+    setExpanded(new Set());
   }, [scanId]);
+
+  // Re-keying sort/cat/age invalidates cached subfolder rankings; bump epoch so stale fetches drop.
+  useEffect(() => {
+    epochRef.current += 1;
+    setChildrenCache(new Map());
+  }, [scanId, effSort, cat, age]);
+
+  // Changing mode or search starts with a fresh collapsed list.
+  useEffect(() => {
+    setExpanded(new Set());
+  }, [mode, debounced]);
 
   // Browser demo only: ?open=<path> starts inside that folder.
   useEffect(() => {
@@ -266,23 +298,120 @@ export function Folders({
     };
   }, [browse, cwd, scanId]);
 
-  const goUp = () => {
+  const loadChildren = useCallback(
+    (id: number, force = false) => {
+      const existing = childrenRef.current.get(id);
+      if (!force && existing && (existing.loading || existing.rows)) return;
+      const myEpoch = epochRef.current;
+      setChildrenCache((prev) => {
+        const next = new Map(prev);
+        next.set(id, { ...prev.get(id), loading: true, error: undefined });
+        return next;
+      });
+      // Inside a dormant/unopened folder every descendant is already dormant/unopened,
+      // so rank its children by size instead of filtering them all out.
+      const childSort: Sort = effSort === "dormant" || effSort === "unopened" ? "size" : effSort;
+      api
+        .top({
+          mode: "total",
+          sort: childSort,
+          cat: childSort === "cat" ? cat : undefined,
+          within: id,
+          min_depth: 1,
+          max_depth: 1,
+          limit: age != null ? AGE_FETCH : 300,
+        })
+        .then((r) => {
+          if (epochRef.current !== myEpoch) return;
+          const rows = age != null ? applyAgeRank(r.rows, sort, cat, age).rows.slice(0, 300) : r.rows;
+          setChildrenCache((prev) => {
+            const next = new Map(prev);
+            next.set(id, { rows, loading: false });
+            return next;
+          });
+        })
+        .catch((e) => {
+          if (epochRef.current !== myEpoch) return;
+          setChildrenCache((prev) => {
+            const next = new Map(prev);
+            next.set(id, { loading: false, error: String(e) });
+            return next;
+          });
+        });
+    },
+    [effSort, sort, cat, age],
+  );
+
+  const loadFiles = useCallback(
+    (id: number, minLimit = 200, force = false) => {
+      const existing = filesRef.current.get(id);
+      if (!force && existing) {
+        if (existing.loading) return;
+        if (existing.data && (existing.data.files.length >= minLimit || existing.data.files.length >= existing.data.total_files)) return;
+      }
+      const myScan = scanId;
+      setFilesCache((prev) => {
+        const next = new Map(prev);
+        const cur = prev.get(id);
+        next.set(id, { data: cur?.data, shown: cur?.shown ?? INLINE_FILE_PAGE, loading: true, error: undefined });
+        return next;
+      });
+      api
+        .folderFiles(id, minLimit)
+        .then((data) => {
+          if (scanId !== myScan) return;
+          setFilesCache((prev) => {
+            const next = new Map(prev);
+            const cur = prev.get(id);
+            next.set(id, { data, shown: cur?.shown ?? INLINE_FILE_PAGE, loading: false });
+            return next;
+          });
+        })
+        .catch((e) => {
+          if (scanId !== myScan) return;
+          setFilesCache((prev) => {
+            const next = new Map(prev);
+            const cur = prev.get(id);
+            next.set(id, { data: cur?.data, shown: cur?.shown ?? INLINE_FILE_PAGE, loading: false, error: String(e) });
+            return next;
+          });
+        });
+    },
+    [scanId],
+  );
+
+  // When sort/cat/age changes while folders are expanded, refetch their children under the new ranking.
+  useEffect(() => {
+    for (const k of expanded) {
+      const id = folderIdFromKey(k);
+      if (id != null && !childrenRef.current.has(id)) loadChildren(id);
+    }
+  }, [expanded, loadChildren]);
+
+  // If zoomed into a leaf folder (no subfolders, only files), load its files automatically.
+  useEffect(() => {
+    if (isBrowseRoot && cwd !== 0 && cwdDetail && cwdDetail.folder.children === 0 && cwdDetail.folder.own_files > 0) {
+      loadFiles(cwd);
+    }
+  }, [isBrowseRoot, cwd, cwdDetail, loadFiles]);
+
+  const goUp = useCallback(() => {
     const crumbs = cwdDetail?.crumbs ?? [];
     if (cwd !== 0 && crumbs.length) enter(crumbs[crumbs.length - 1].id);
-  };
+  }, [cwd, cwdDetail]);
 
   useEffect(() => {
     if (!browse) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest("input, textarea, select, dialog, [role=dialog], [role=menu]")) return;
-      if (e.key === "Backspace" || (e.altKey && e.key === "ArrowLeft")) {
+      if (e.key === "Backspace" || (e.altKey && e.key === "ArrowLeft") || (e.metaKey && e.key === "ArrowUp")) {
         e.preventDefault();
         goUp();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, [browse, goUp]);
 
   const query: Query = useMemo(
     () =>
@@ -322,19 +451,18 @@ export function Folders({
         let sum = r.matched_key_sum;
         let partial = false;
         if (age != null) {
-          // Re-rank by bytes last modified in the picked range. With a type picked too, the
-          // folder's bytes of that type are split by age in the folder's overall proportions:
-          // the scan keeps each folder's split by type and by age, not the two combined.
-          const keyOf = (f: FolderRow) => (sort === "cat" ? (f.size ? (f.cat[cat] * f.age[age]) / f.size : 0) : f.age[age]);
-          const all = r.rows.map((f) => ({ ...f, key: keyOf(f) })).filter((f) => f.key > 0);
-          all.sort((a, b) => b.key - a.key);
-          matched = all.length;
-          sum = all.reduce((a, f) => a + f.key, 0);
+          const ranked = applyAgeRank(r.rows, sort, cat, age);
+          matched = ranked.matched;
+          sum = ranked.sum;
           partial = r.matched > r.rows.length;
-          rows = all.slice(0, browse ? 1000 : 300);
+          rows = ranked.rows.slice(0, browse ? 1000 : 300);
         }
         setResult({ rows, matched, sum, partial });
-        setSelected((s) => (s != null && rows.some((x) => x.id === s) ? s : browse ? null : (rows[0]?.id ?? null)));
+        setSelected((s) => {
+          const next = s != null && (browse || rows.some((x) => x.id === s)) ? s : browse ? null : (rows[0]?.id ?? null);
+          setSelectedKey((prev) => (prev && next === s ? prev : next != null ? folderKey(next) : null));
+          return next;
+        });
       })
       .catch((e) => live && setError(String(e)));
     return () => {
@@ -347,7 +475,7 @@ export function Folders({
     if (scrollTo.current == null || !result) return;
     const at = result.rows.findIndex((r) => r.id === scrollTo.current);
     scrollTo.current = null;
-    if (at >= 0) listRef.current?.querySelectorAll<HTMLElement>("[role=option]")[at]?.scrollIntoView({ block: "center" });
+    if (at >= 0) listRef.current?.querySelectorAll<HTMLElement>("[role=option], [role=treeitem]")[at]?.scrollIntoView({ block: "center" });
   }, [result]);
 
   useEffect(() => {
@@ -375,14 +503,101 @@ export function Folders({
   const counting = !!rank.count && age == null;
   const rows = result?.rows ?? [];
   const cwdSize = cwdDetail?.folder.size ?? summary.total;
-  const open = (f: FolderRow) => (browse && f.children > 0 ? enter(f.id) : setSelected(f.id));
-  // Loose files directly in the browsed folder, shown as their own row, sorted in with the folders.
-  const filesHere = browse && !debounced && sort === "size" && age == null && cwdDetail ? cwdDetail.folder.own_size : 0;
-  const firstSmaller = rows.findIndex((r) => r.key < filesHere);
-  const filesHereAt = filesHere > 0 ? (firstSmaller < 0 ? rows.length : firstSmaller) : -1;
-  // Every bar shares one scale: the biggest row, folder or loose files.
-  const topKey = Math.max(rows[0]?.key ?? 0, filesHere) || 1;
   const fmtKey = (f: FolderRow) => (counting ? int(f.key) : bytes(f.key));
+
+  const rootShareBase = counting
+    ? browse
+      ? (cwdDetail?.folder.files ?? summary.files)
+      : summary.files
+    : browse
+      ? cwdSize
+      : summary.total;
+  const showLoose = age == null && (effSort === "size" || effSort === "files");
+  const treeItems: TreeItem[] = useMemo(
+    () =>
+      result
+        ? flattenTree({
+            isBrowseRoot,
+            cwd,
+            cwdFolder: cwdDetail?.folder ?? null,
+            rootRows: rows,
+            rootShareBase,
+            counting,
+            showLoose,
+            expanded,
+            childrenCache,
+            filesCache,
+          })
+        : [],
+    [result, isBrowseRoot, cwd, cwdDetail, rows, rootShareBase, counting, showLoose, expanded, childrenCache, filesCache],
+  );
+
+  const toggleFolder = useCallback(
+    (rowKey: string, f: FolderRow, forceOpen?: boolean) => {
+      const isOpen = expanded.has(rowKey);
+      const nextOpen = forceOpen ?? !isOpen;
+      if (nextOpen === isOpen) return;
+      setExpanded((prev) => {
+        const next = new Set(prev);
+        if (nextOpen) next.add(rowKey);
+        else next.delete(rowKey);
+        return next;
+      });
+      if (nextOpen) {
+        if (f.children > 0) loadChildren(f.id);
+        else if (f.own_files > 0) loadFiles(f.id);
+      }
+    },
+    [expanded, loadChildren, loadFiles],
+  );
+
+  const toggleFilesGroup = useCallback(
+    (rowKey: string, folderId: number, forceOpen?: boolean) => {
+      const isOpen = expanded.has(rowKey);
+      const nextOpen = forceOpen ?? !isOpen;
+      if (nextOpen === isOpen) return;
+      setExpanded((prev) => {
+        const next = new Set(prev);
+        if (nextOpen) next.add(rowKey);
+        else next.delete(rowKey);
+        return next;
+      });
+      if (nextOpen) loadFiles(folderId);
+    },
+    [expanded, loadFiles],
+  );
+
+  const showMoreFiles = useCallback(
+    (folderId: number) => {
+      const cur = filesRef.current.get(folderId);
+      const nextShown = (cur?.shown ?? INLINE_FILE_PAGE) + INLINE_FILE_STEP;
+      setFilesCache((prev) => {
+        const next = new Map(prev);
+        const entry = prev.get(folderId);
+        if (entry) next.set(folderId, { ...entry, shown: nextShown });
+        return next;
+      });
+      if (cur?.data && cur.data.files.length < nextShown && cur.data.files.length < cur.data.total_files) {
+        loadFiles(folderId, Math.min(cur.data.total_files, nextShown + INLINE_FILE_STEP));
+      }
+    },
+    [loadFiles],
+  );
+
+  const clickTreeFolder = (item: Extract<TreeItem, { kind: "folder" }>) => {
+    const wasSelected = selectedKey === item.rowKey;
+    setSelectedKey(item.rowKey);
+    setSelected(item.folder.id);
+    if (!item.canExpand) return;
+    if (!item.expanded) toggleFolder(item.rowKey, item.folder, true);
+    else if (wasSelected) toggleFolder(item.rowKey, item.folder, false);
+  };
+
+  const clickFilesGroup = (item: Extract<TreeItem, { kind: "files-group" }>) => {
+    setSelectedKey(item.rowKey);
+    setSelected(item.folder.id);
+    toggleFilesGroup(item.rowKey, item.folder.id);
+  };
 
   // The named question the controls match exactly, if any.
   const activeQuestion = age == null && atDepth == null && !fromGrowth && sort !== "cat" && depth === "any" ? QUESTIONS.find((q) => q.mode === mode && q.sort === sort)?.id : undefined;
@@ -396,19 +611,61 @@ export function Folders({
         : rank.unit;
   const questionHelp = activeQuestion ? QUESTIONS.find((q) => q.id === activeQuestion)?.help : sort === "cat" ? TYPE_HELP : undefined;
 
+  const focusRowAt = (index: number) => {
+    listRef.current?.querySelectorAll<HTMLElement>("[role=treeitem]")?.[index]?.focus();
+  };
+
+  const selectTreeItem = (item: TreeItem, index: number) => {
+    setSelectedKey(item.rowKey);
+    if (item.kind === "folder" || item.kind === "files-group") setSelected(item.folder.id);
+    else setSelected(item.folderId);
+    focusRowAt(index);
+  };
+
   const onListKey = (e: React.KeyboardEvent) => {
-    if (!rows.length) return;
-    const at = Math.max(0, rows.findIndex((r) => r.id === selected));
-    const next =
-      e.key === "ArrowDown" ? Math.min(rows.length - 1, at + 1)
-      : e.key === "ArrowUp" ? Math.max(0, at - 1)
-      : e.key === "Home" ? 0
-      : e.key === "End" ? rows.length - 1
-      : null;
-    if (next == null) return;
-    e.preventDefault();
-    setSelected(rows[next].id);
-    listRef.current?.querySelectorAll<HTMLElement>("[role=option]")[next]?.focus();
+    if (!treeItems.length) return;
+    const at = Math.max(0, treeItems.findIndex((it) => it.rowKey === selectedKey));
+    const cur = treeItems[at];
+    if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") {
+      const next =
+        e.key === "ArrowDown" ? Math.min(treeItems.length - 1, at + 1)
+        : e.key === "ArrowUp" ? Math.max(0, at - 1)
+        : e.key === "Home" ? 0
+        : treeItems.length - 1;
+      e.preventDefault();
+      selectTreeItem(treeItems[next], next);
+    } else if (e.key === "ArrowRight" && cur) {
+      e.preventDefault();
+      if (cur.kind === "folder" && cur.canExpand) {
+        if (!cur.expanded) toggleFolder(cur.rowKey, cur.folder, true);
+        else if (at + 1 < treeItems.length && treeItems[at + 1].parentRowKey === cur.rowKey) selectTreeItem(treeItems[at + 1], at + 1);
+      } else if (cur.kind === "files-group") {
+        if (!cur.expanded) toggleFilesGroup(cur.rowKey, cur.folder.id, true);
+        else if (at + 1 < treeItems.length && treeItems[at + 1].parentRowKey === cur.rowKey) selectTreeItem(treeItems[at + 1], at + 1);
+      }
+    } else if (e.key === "ArrowLeft" && cur) {
+      e.preventDefault();
+      if (cur.kind === "folder" && cur.expanded) {
+        toggleFolder(cur.rowKey, cur.folder, false);
+      } else if (cur.kind === "files-group" && cur.expanded) {
+        toggleFilesGroup(cur.rowKey, cur.folder.id, false);
+      } else if (cur.parentRowKey) {
+        const parentIdx = treeItems.findIndex((it) => it.rowKey === cur.parentRowKey);
+        if (parentIdx >= 0) selectTreeItem(treeItems[parentIdx], parentIdx);
+      }
+    } else if (e.key === "Enter" && cur) {
+      e.preventDefault();
+      if (cur.kind === "folder") {
+        if (e.shiftKey) enter(cur.folder.id);
+        else if (cur.canExpand) toggleFolder(cur.rowKey, cur.folder);
+      } else if (cur.kind === "files-group") {
+        toggleFilesGroup(cur.rowKey, cur.folder.id);
+      } else if (cur.kind === "file" && inTauri) {
+        void openPath(cur.file.path).catch(() => {});
+      } else if (cur.kind === "status" && cur.status === "more") {
+        showMoreFiles(cur.folderId);
+      }
+    }
   };
 
   const clearSearch = () => {
@@ -417,23 +674,8 @@ export function Folders({
     searchRef.current?.focus();
   };
 
-  const FilesHereRow = () =>
-    cwdDetail ? (
-      <div className="row files-here" style={{ animation: "none" }} {...folderAttrs(cwdDetail.folder, bytes(filesHere))}>
-        <span className="rank" />
-        <span className="who">
-          <span className="n muted">Files in this folder</span>
-          <span className="p files-count num">{plural(cwdDetail.folder.own_files, "file")}, not in any subfolder</span>
-        </span>
-        <span className="barcell">
-          <span className="sizebar" style={{ width: `${Math.max(2, (filesHere / topKey) * 100)}%`, background: "var(--files-here)", borderRadius: 4 }} />
-        </span>
-        <span className="size">{bytes(filesHere)}</span>
-        <span className="share">{pct(filesHere, cwdSize)}</span>
-      </div>
-    ) : null;
-
   const showDetail = shown("detail");
+  const isEmptyTree = result != null && treeItems.length === 0;
 
   return (
     <div className={`folders-layout${showDetail ? "" : " no-detail"}`}>
@@ -574,7 +816,9 @@ export function Folders({
               <span key={c.id} className="path-seg">
                 {i > 0 && <span className="faint" aria-hidden="true">›</span>}
                 {i === all.length - 1 ? (
-                  <b title={c.name}><bdi dir="auto">{c.name.replace(/[\\/]$/, "") || c.name}</bdi></b>
+                  <b title={c.name} {...(cwdDetail && cwd !== 0 ? folderAttrs(cwdDetail.folder, bytes(cwdDetail.folder.size)) : {})}>
+                    <bdi dir="auto">{c.name.replace(/[\\/]$/, "") || c.name}</bdi>
+                  </b>
                 ) : (
                   <button onClick={() => enter(c.id)} title={c.name}>
                     <bdi dir="auto">{c.name.replace(/[\\/]$/, "") || c.name}</bdi>
@@ -596,17 +840,28 @@ export function Folders({
           {result && (
             <>
               <span>
-                <b>{plural(result.matched, "folder")}</b>
-                {debounced ? (browse ? " below here" : " in the whole scan") : ""}
+                {isBrowseRoot && rows.length === 0 && cwdDetail && cwdDetail.folder.own_files > 0 ? (
+                  <b>{plural(cwdDetail.folder.own_files, "file")}</b>
+                ) : (
+                  <>
+                    <b>{plural(result.matched, "folder")}</b>
+                    {debounced ? (browse ? " below here" : " in the whole scan") : ""}
+                  </>
+                )}
               </span>
               {browse && age == null && sort === "size" ? (
                 <span>
-                  <b>{bytes(cwdSize)}</b> in total · share is % of this folder
+                  <b>{bytes(cwdSize)}</b> in total · share is % of parent
                 </span>
               ) : (
                 <span>
-                  <b>{counting ? int(result.sum) : bytes(result.sum)}</b> {unit} · share is % of {browse ? "this folder" : "the scan"}
+                  <b>{counting ? int(result.sum) : bytes(result.sum)}</b> {unit} · share is % of {browse ? "parent" : "the scan"}
                 </span>
+              )}
+              {expanded.size > 0 && (
+                <button type="button" className="link-btn" onClick={() => setExpanded(new Set())}>
+                  Collapse all
+                </button>
               )}
               {browse && cwd !== 0 && (
                 <span className="faint">
@@ -639,12 +894,12 @@ export function Folders({
           </div>
         )}
         {!error && (
-          <div className="rows" role="listbox" aria-label="Folders" ref={listRef} onKeyDown={onListKey}>
+          <div className="rows tree-rows" role="tree" aria-label="Folders" ref={listRef} onKeyDown={onListKey}>
             {!result && Array.from({ length: 10 }, (_, i) => <div key={i} className="row-skel" />)}
-            {result && rows.length === 0 && (
+            {isEmptyTree && (
               <div className="state-box">
                 <Art figure={QueryArt} width={110} label="A query with no results" plate="var(--surface)" />
-                <span className="muted">{browse && !debounced && !filterLabel ? "No subfolders" : "No folders match"}</span>
+                <span className="muted">{isBrowseRoot && !filterLabel ? "Empty folder" : "No folders match"}</span>
                 {debounced && (
                   <button className="link-btn" onClick={clearSearch}>
                     Clear search
@@ -657,41 +912,205 @@ export function Folders({
                 )}
               </div>
             )}
-            {rows.map((f, i) => [
-              i === filesHereAt && <FilesHereRow key="files-here" />,
-              <button
-                key={f.id}
-                className="row"
-                role="option"
-                aria-selected={selected === f.id}
-                tabIndex={selected === f.id || (selected == null && i === 0) ? 0 : -1}
-                style={stagger ? ({ "--i": i } as React.CSSProperties) : { animation: "none" }}
-                onClick={() => open(f)}
-                onDoubleClick={() => !browse && enter(f.id)}
-                title={browse && f.children > 0 ? `Open ${f.name}\n${f.path}` : f.path}
-                {...folderAttrs(f, fmtKey(f))}
-              >
-                <span className="rank">{i + 1}</span>
-                <span className="who">
-                  <span className="n"><bdi dir="auto">{f.name.trim() || "Untitled"}</bdi></span>
-                  {f.path !== f.name && (
-                    <span className="p" title={f.path}>
-                      <bdi dir="auto">{browse && !debounced ? `${plural(f.children, "folder")} · ${plural(f.files, "file")}` : f.path}</bdi>
+
+            {treeItems.map((item, i) => {
+              const isSelected = selectedKey === item.rowKey;
+              const tabIndex = isSelected || (selectedKey == null && i === 0) ? 0 : -1;
+              const indentStyle = { "--depth": item.depth } as React.CSSProperties;
+
+              if (item.kind === "folder") {
+                const f = item.folder;
+                const showPath = item.depth === 0 && !isBrowseRoot && f.path !== f.name;
+                return (
+                  <div
+                    key={item.rowKey}
+                    className={`row tree-row${item.depth > 0 ? " nested" : ""}${item.expanded ? " is-open" : ""}`}
+                    role="treeitem"
+                    aria-level={item.depth + 1}
+                    aria-expanded={item.canExpand ? item.expanded : undefined}
+                    aria-selected={isSelected}
+                    tabIndex={tabIndex}
+                    style={stagger && item.depth === 0 ? ({ "--i": i } as React.CSSProperties) : { animation: "none" }}
+                    onClick={() => clickTreeFolder(item)}
+                    onDoubleClick={() => enter(f.id)}
+                    title={`${f.path}\nClick to ${item.canExpand ? (item.expanded ? "collapse" : "expand") : "inspect"} · Double-click to focus`}
+                    {...folderAttrs(f, fmtKey(f))}
+                  >
+                    <span className="tree-cell">
+                      {item.depth > 0 && <span className="tree-guides" style={indentStyle} aria-hidden="true" />}
+                      {item.canExpand ? (
+                        <button
+                          type="button"
+                          className="twist"
+                          tabIndex={-1}
+                          aria-label={item.expanded ? `Collapse ${f.name}` : `Expand ${f.name}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedKey(item.rowKey);
+                            setSelected(f.id);
+                            toggleFolder(item.rowKey, f);
+                          }}
+                        >
+                          <ChevronRightIcon size={14} />
+                        </button>
+                      ) : (
+                        <span className="twist-pad" aria-hidden="true" />
+                      )}
+                      <FolderIcon size={15} className="row-icon" />
+                      <span className="who">
+                        <span className="n"><bdi dir="auto">{f.name.trim() || "Untitled"}</bdi></span>
+                        {showPath ? (
+                          <span className="p" title={f.path}>
+                            <bdi dir="auto">{f.path}</bdi>
+                          </span>
+                        ) : (
+                          <span className="p files-count num">
+                            {f.children > 0
+                              ? `${plural(f.children, "folder")} · ${plural(f.files, "file")}`
+                              : plural(f.files, "file")}
+                          </span>
+                        )}
+                      </span>
                     </span>
-                  )}
-                </span>
-                <span className="barcell">
-                  <span className="sizebar" style={{ width: `${Math.max(2, (f.key / topKey) * 100)}%` }}>
-                    <SegBar segs={colorBy === "type" ? catSegs(f, hiddenCats) : ageSegs(f, effSort === "notopened" || effSort === "unopened")} height={10} total={colorBy === "type" ? undefined : f.size} />
+                    <span className="barcell">
+                      <span className="sizebar" style={{ width: `${Math.max(2, (f.key / item.scaleMax) * 100)}%` }}>
+                        <SegBar
+                          segs={colorBy === "type" ? catSegs(f, hiddenCats) : ageSegs(f, effSort === "notopened" || effSort === "unopened")}
+                          height={10}
+                          total={colorBy === "type" ? undefined : f.size}
+                        />
+                      </span>
+                    </span>
+                    <span className="size">{fmtKey(f)}</span>
+                    <span className="share">
+                      {counting ? pct(f.files, item.shareBase) : pct(f.key, item.shareBase)}
+                    </span>
+                  </div>
+                );
+              }
+
+              if (item.kind === "files-group") {
+                const val = counting ? item.count : item.bytes;
+                return (
+                  <div
+                    key={item.rowKey}
+                    className={`row tree-row files-group${item.depth > 0 ? " nested" : ""}${item.expanded ? " is-open" : ""}`}
+                    role="treeitem"
+                    aria-level={item.depth + 1}
+                    aria-expanded={item.expanded}
+                    aria-selected={isSelected}
+                    tabIndex={tabIndex}
+                    style={{ animation: "none" }}
+                    onClick={() => clickFilesGroup(item)}
+                    {...folderAttrs(item.folder, bytes(item.bytes))}
+                  >
+                    <span className="tree-cell">
+                      {item.depth > 0 && <span className="tree-guides" style={indentStyle} aria-hidden="true" />}
+                      <button
+                        type="button"
+                        className="twist"
+                        tabIndex={-1}
+                        aria-label={item.expanded ? "Hide files in this folder" : "Show files in this folder"}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          clickFilesGroup(item);
+                        }}
+                      >
+                        <ChevronRightIcon size={14} />
+                      </button>
+                      <FileIcon size={14} className="row-icon" />
+                      <span className="who">
+                        <span className="n muted">Files in this folder</span>
+                        <span className="p files-count num">{plural(item.count, "file")}, directly inside</span>
+                      </span>
+                    </span>
+                    <span className="barcell">
+                      <span className="sizebar" style={{ width: `${Math.max(2, (val / item.scaleMax) * 100)}%`, background: "var(--files-here)", borderRadius: 4 }} />
+                    </span>
+                    <span className="size">{counting ? int(item.count) : bytes(item.bytes)}</span>
+                    <span className="share">{pct(val, item.shareBase)}</span>
+                  </div>
+                );
+              }
+
+              if (item.kind === "file") {
+                const file = item.file;
+                const barColor = colorBy === "type" ? (CATS[file.cat]?.color ?? CATS[8].color) : AGES[fileAgeBucket(file.mtime)].color;
+                return (
+                  <div
+                    key={item.rowKey}
+                    className="row tree-row file-row nested"
+                    role="treeitem"
+                    aria-level={item.depth + 1}
+                    aria-selected={isSelected}
+                    tabIndex={tabIndex}
+                    style={{ animation: "none" }}
+                    onClick={() => {
+                      setSelectedKey(item.rowKey);
+                      setSelected(item.folderId);
+                    }}
+                    onDoubleClick={() => inTauri && void openPath(file.path).catch(() => {})}
+                    title={`${file.path}${file.mtime ? `\nLast modified ${ago(file.mtime)}` : ""}`}
+                    {...fileAttrs(file, bytes(file.size))}
+                  >
+                    <span className="tree-cell">
+                      {item.depth > 0 && <span className="tree-guides" style={indentStyle} aria-hidden="true" />}
+                      <span className="twist-pad" aria-hidden="true" />
+                      <i className="file-dot" style={{ background: CATS[file.cat]?.color ?? CATS[8].color }} aria-hidden="true" />
+                      <span className="who">
+                        <span className="n"><bdi dir="auto">{file.name}</bdi></span>
+                        <span className="p files-count num">
+                          {CATS[file.cat]?.name ?? "Other"}
+                          {file.mtime > 0 && <> · {ago(file.mtime)}</>}
+                          {file.cloud && " · cloud only"}
+                        </span>
+                      </span>
+                    </span>
+                    <span className="barcell">
+                      <span className="sizebar file-bar" style={{ width: `${Math.max(2, (file.size / item.scaleMax) * 100)}%`, background: barColor }} />
+                    </span>
+                    <span className="size">{bytes(file.size)}</span>
+                    <span className="share">{file.cloud ? "cloud" : pct(file.size, item.shareBase)}</span>
+                  </div>
+                );
+              }
+
+              // Inline status row (loading / error / show more files)
+              return (
+                <div
+                  key={item.rowKey}
+                  className="row tree-row tree-status nested"
+                  role="treeitem"
+                  aria-level={item.depth + 1}
+                  aria-selected={isSelected}
+                  tabIndex={tabIndex}
+                  style={{ animation: "none" }}
+                  onClick={() => {
+                    if (item.status === "more") showMoreFiles(item.folderId);
+                    else if (item.status === "error") {
+                      if (item.target === "files") loadFiles(item.folderId, 200, true);
+                      else loadChildren(item.folderId, true);
+                    }
+                  }}
+                >
+                  <span className="tree-cell">
+                    {item.depth > 0 && <span className="tree-guides" style={indentStyle} aria-hidden="true" />}
+                    <span className="twist-pad" aria-hidden="true" />
+                    {item.status === "loading" && <span className="faint">Loading…</span>}
+                    {item.status === "error" && (
+                      <span className="muted">
+                        {item.message ?? "Couldn't read folder"} · <span className="link-inline">Try again</span>
+                      </span>
+                    )}
+                    {item.status === "more" && (
+                      <span className="link-inline num">
+                        Show more files ({int(item.remaining ?? 0)} more)
+                      </span>
+                    )}
                   </span>
-                </span>
-                <span className="size">{fmtKey(f)}</span>
-                <span className="share">
-                  {counting ? pct(f.files, browse ? (cwdDetail?.folder.files ?? summary.files) : summary.files) : pct(f.key, browse ? cwdSize : summary.total)}
-                </span>
-              </button>,
-            ])}
-            {filesHereAt === rows.length && <FilesHereRow />}
+                </div>
+              );
+            })}
           </div>
         )}
         {shown("legend") &&
@@ -710,171 +1129,18 @@ export function Folders({
       </div>
 
       {showDetail && (
-        <DetailPanel
+        <FolderDetail
           detail={detail}
           total={summary.total}
           sources={summary.used_sources}
           scanId={scanId}
+          files={detail ? filesCache.get(detail.folder.id) : undefined}
+          onLoadFiles={loadFiles}
           onSelect={(id) => (browse ? enter(id) : setSelected(id))}
           onRankInside={(d) => enter(d.folder.id)}
           canEnter={!browse || detail?.folder.id !== cwd}
         />
       )}
     </div>
-  );
-}
-
-function DetailPanel({
-  detail,
-  total,
-  sources,
-  scanId,
-  onSelect,
-  onRankInside,
-  canEnter,
-}: {
-  detail: Detail | null;
-  total: number;
-  sources: UsedSource[];
-  scanId: number;
-  onSelect: (id: number) => void;
-  onRankInside: (d: Detail) => void;
-  canEnter: boolean;
-}) {
-  const shown = useShown("folders");
-  const { hiddenCats } = useUi();
-  if (!detail)
-    return (
-      <aside className="panel detail" aria-busy="true">
-        <div className="skel" style={{ height: 44 }} />
-        <div className="skel" style={{ height: 96 }} />
-        <div className="skel" style={{ height: 40 }} />
-        <div className="skel" style={{ height: 40 }} />
-        <div className="skel" style={{ height: 180 }} />
-      </aside>
-    );
-  const f = detail.folder;
-  const kidMax = detail.children[0]?.size || 1;
-  const old = f.age[4] + f.age[5];
-  const unchanged = f.newest > 0 && Date.now() / 1000 - f.newest > 365 * 86400;
-  const opened = openedUsable(sources, f.path);
-  const unopened = opened && f.newest_used > 0 && Date.now() / 1000 - f.newest_used > 365 * 86400;
-  const source = sourceFor(sources, f.path);
-  const topCats = CATS.map((c, i) => ({ ...c, i, v: f.cat[i] }))
-    .filter((c) => c.v > 0 && !hiddenCats.includes(c.i))
-    .sort((a, b) => b.v - a.v)
-    .slice(0, 4);
-  return (
-    <aside className="panel detail" aria-label="Folder details" {...folderAttrs(f, bytes(f.size))}>
-      <div>
-        <nav className="crumbs" aria-label="Path">
-          {detail.crumbs.map((c, i) => (
-            <span key={c.id}>
-              {i > 0 && <span aria-hidden="true">› </span>}
-              <button onClick={() => onSelect(c.id)} title={c.name}><bdi dir="auto">{c.name.replace(/[\\/]$/, "") || c.name}</bdi></button>
-            </span>
-          ))}
-        </nav>
-        <div className="detail-title"><bdi dir="auto">{f.name}</bdi></div>
-      </div>
-
-      {shown("d-figures") && (
-        <div className="mini-figs">
-          <div>
-            <div className="value">{bytes(f.size)}</div>
-            <div className="label">{pct(f.size, total)} of scan</div>
-          </div>
-          <div>
-            <div className="value">{int(f.files)}</div>
-            <div className="label">{f.files === 1 ? "file" : "files"}</div>
-          </div>
-          <div>
-            <div className="value">{int(f.dirs)}</div>
-            <div className="label">{f.dirs === 1 ? "subfolder" : "subfolders"}</div>
-          </div>
-          <div>
-            <div className="value">{bytes(f.own_size)}</div>
-            <div className="label">directly inside</div>
-          </div>
-          <div title="Bytes in files last changed over a year ago">
-            <div className="value">{bytes(old)}</div>
-            <div className="label">in old files</div>
-          </div>
-          <div title="The most recent change to any file anywhere inside this folder">
-            <div className="value" style={{ fontSize: 15 }}>
-              {f.newest ? ago(f.newest) : "never"}
-            </div>
-            <div className="label">{unchanged ? "last change inside · not changed in a year" : "last change inside"}</div>
-          </div>
-          {opened && (
-            <div title={source ? `${reasonText(source)}${source.kind === "partial" ? ` From ${pct(source.coverage, 1)} of files.` : ""}` : "Newest open of any file inside this folder"}>
-              <div className="value" style={{ fontSize: 15 }}>
-                {f.newest_used ? ago(f.newest_used) : "never"}
-              </div>
-              <div className="label">
-                {unopened ? "not opened in a year" : "last opened"}
-                {source?.kind === "partial" && <> · from {pct(source.coverage, 1)} of files</>}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {shown("d-type") && (
-        <div>
-          <h3 className="sub-h">File types in this folder</h3>
-          <SegBar segs={catSegs(f, hiddenCats)} height={14} />
-          <div className="legend">
-            {topCats.map((c) => (
-              <span key={c.name}>
-                <i className="swatch" style={{ background: c.color }} aria-hidden="true" />
-                {c.name} <span className="num faint">{pct(c.v, f.size)}</span>
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {shown("d-age") && (
-        <div>
-          <h3 className="sub-h">Last modified in this folder</h3>
-          <SegBar segs={ageSegs(f)} height={14} />
-          <div className="legend">
-            {AGES.map((a, i) =>
-              f.age[i] / (f.size || 1) >= 0.05 ? (
-                <span key={a.name}>
-                  <i className="swatch" style={{ background: a.color }} aria-hidden="true" />
-                  {a.short} <span className="num faint">{pct(f.age[i], f.size)}</span>
-                </span>
-              ) : null,
-            )}
-          </div>
-        </div>
-      )}
-
-      {shown("d-children") && detail.children.length > 0 && (
-        <div>
-          <h3 className="sub-h">
-            Subfolders <span className="num faint">{plural(f.children, "subfolder")}</span>
-          </h3>
-          <div className="kids">
-            {detail.children.map((k) => (
-              <button key={k.id} className="kid" onClick={() => onSelect(k.id)} title={k.path} {...folderAttrs(k, bytes(k.size))}>
-                <span className="n"><bdi dir="auto">{k.name}</bdi></span>
-                <span className="v">{bytes(k.size)}</span>
-                <span className="b" style={{ width: `${Math.max(1, (k.size / kidMax) * 100)}%` }} />
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <DownloadedFrom folderId={f.id} scanId={scanId} />
-
-      <div className="actions">
-        {inTauri && <Button label={`Show in ${fileManager}`} variant="primary" size="sm" onClick={() => revealItemInDir(f.path)} />}
-        {f.children > 0 && canEnter && <Button label="Open here" variant="secondary" size="sm" onClick={() => onRankInside(detail)} />}
-      </div>
-    </aside>
   );
 }

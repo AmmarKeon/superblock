@@ -14,7 +14,7 @@ import { version } from "../../package.json";
  */
 export function Settings({ onClose }: { onClose: () => void }) {
   return (
-    <Dialog isOpen onOpenChange={(o) => !o && onClose()} width={560} purpose="form" aria-label="Settings">
+    <Dialog isOpen onOpenChange={(o) => !o && onClose()} width={560} maxHeight="85dvh" purpose="form" aria-label="Settings">
       <div className="settings">
         <div className="settings-head">
           <h2 className="dialog-title">Settings</h2>

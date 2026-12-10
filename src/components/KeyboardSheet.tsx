@@ -27,8 +27,9 @@ const GROUPS: { title: string; rows: Row[] }[] = [
     title: "In the folder list",
     rows: [
       { keys: [["Backspace"]], what: "Go up one folder" },
-      { keys: [["↑"], ["↓"]], what: "Move through the list" },
-      { keys: [["Enter"]], what: "Open the highlighted folder" },
+      { keys: [["↑"], ["↓"]], what: "Move through the tree" },
+      { keys: [["→"], ["←"]], what: "Expand or collapse a folder" },
+      { keys: [["Enter"]], what: "Expand folder or open file" },
     ],
   },
   { title: "While scanning", rows: [{ keys: [["Esc"]], what: "Cancel the scan" }] },
@@ -37,7 +38,7 @@ const GROUPS: { title: string; rows: Row[] }[] = [
 /** The keyboard shortcuts, behind the `?` key and the sidebar's keyboard button. */
 export function KeyboardSheet({ onClose }: { onClose: () => void }) {
   return (
-    <Dialog isOpen onOpenChange={(o) => !o && onClose()} width={480} purpose="form" aria-label="Keyboard shortcuts">
+    <Dialog isOpen onOpenChange={(o) => !o && onClose()} width={480} maxHeight="85dvh" purpose="form" aria-label="Keyboard shortcuts">
       <div className="settings">
         <div className="settings-head">
           <h2 className="dialog-title">Keyboard shortcuts</h2>

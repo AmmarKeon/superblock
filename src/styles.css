@@ -512,7 +512,7 @@ kbd {
 .panel {
   background: var(--surface);
   border-radius: var(--radius);
-  padding: 20px;
+  padding: 20px 22px;
   min-width: 0;
 }
 
@@ -522,6 +522,10 @@ kbd {
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 16px;
+}
+
+.panel-head:last-child {
+  margin-bottom: 0;
 }
 
 .panel-head p {
@@ -571,8 +575,38 @@ kbd {
 
 .figures {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 24px 16px;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 22px 20px;
+}
+
+/* Keep common figure counts symmetric on wide screens (no 6+4 orphan gaps). */
+@container main (min-width: 960px) {
+  .figures:has(> :nth-child(4):last-child),
+  .figures:has(> :nth-child(8):last-child) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .figures:has(> :nth-child(5):last-child),
+  .figures:has(> :nth-child(10):last-child) {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .figures:has(> :nth-child(6):last-child) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+/* Compact switcher bar (Age: Last changed / Last opened). */
+.measure-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+
+.measure-bar .panel-sub {
+  margin: 0;
 }
 
 .figure .label {
@@ -642,10 +676,10 @@ kbd {
 .legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 16px;
+  gap: 8px 18px;
   font-size: 12px;
   color: var(--ink-2);
-  margin-top: 12px;
+  margin-top: 14px;
 }
 
 .legend span {
@@ -970,6 +1004,11 @@ svg .grid-line {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 12px;
+}
+
+.detail .mini-figs {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
 }
 
 .mini-figs .value {
@@ -1551,6 +1590,10 @@ svg .grid-line {
 .ctx-menu {
   position: fixed;
   z-index: 60;
+  margin: 0;
+  border: 0;
+  inset: auto;
+  color: var(--ink);
   min-width: 220px;
   max-width: 320px;
   padding: 6px;
@@ -1792,9 +1835,158 @@ svg .grid-line {
   animation: none;
 }
 
+/* ───────── Inline expandable folder & file tree ───────── */
+
+.row.tree-row {
+  grid-template-columns: minmax(0, 1fr) minmax(80px, 26%) 76px 48px;
+  padding: 7px 12px 7px 8px;
+  gap: 12px;
+  contain-intrinsic-size: auto 46px;
+}
+
+.row.tree-row .barcell {
+  display: flex;
+  align-items: center;
+}
+
+.row.tree-row.nested {
+  animation: tree-reveal 140ms var(--ease-out) both;
+}
+
+@keyframes tree-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+.tree-cell {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  align-self: stretch;
+}
+
+.tree-guides {
+  flex: none;
+  width: calc(var(--depth, 0) * 20px);
+  align-self: stretch;
+  margin: -7px 0;
+  background-image: repeating-linear-gradient(
+    to right,
+    transparent 0 9px,
+    var(--line) 9px 10px,
+    transparent 10px 20px
+  );
+  pointer-events: none;
+}
+
+.twist {
+  all: unset;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition: transform 150ms var(--ease-out), color 150ms var(--ease-out), background 150ms var(--ease-out);
+}
+
+.row.is-open .twist {
+  transform: rotate(90deg);
+  color: var(--ink-2);
+}
+
 @media (hover: hover) and (pointer: fine) {
-  .row.files-here:hover {
-    background: none;
+  .twist:hover {
+    color: var(--ink);
+    background: var(--line);
+  }
+}
+
+.twist-pad {
+  flex: none;
+  width: 20px;
+}
+
+.row-icon {
+  flex: none;
+  color: var(--ink-3);
+  margin: 0 8px 0 4px;
+}
+
+.row.is-open .row-icon,
+.row[aria-selected="true"] .row-icon {
+  color: var(--ink-2);
+}
+
+.file-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin: 0 10px 0 7px;
+}
+
+.row.file-row .who .n {
+  font-weight: 500;
+}
+
+.row.file-row .size {
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.file-bar {
+  height: 8px;
+  border-radius: 4px;
+  opacity: 0.9;
+}
+
+.row.tree-status {
+  padding-top: 6px;
+  padding-bottom: 6px;
+  font-size: 13px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.link-inline {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.kid-file .n {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.kid-file .file-dot {
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row.tree-row.nested {
+    animation: none;
+  }
+  .twist {
+    transition: none;
+  }
+}
+
+@container main (max-width: 980px) {
+  .row.tree-row {
+    grid-template-columns: minmax(0, 1fr) minmax(60px, 24%) 72px;
+  }
+}
+
+@container main (max-width: 600px) {
+  .row.tree-row {
+    grid-template-columns: minmax(0, 1fr) 72px;
   }
 }
 
@@ -1809,20 +2001,29 @@ svg .grid-line {
   border-radius: 6px;
 }
 
+/* Every Astryx dialog scrolls cleanly inside its max-height instead of clipping tall content. */
+.astryx-dialog > div {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 /* Settings window: one section per feature (src/settings/). */
 .settings {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 20px;
 }
 .settings-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
 }
 .settings-section {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 10px;
-  padding-top: 16px;
+  padding-top: 18px;
   border-top: 1px solid var(--line);
 }
 

@@ -6,6 +6,7 @@ import { ago, bytes, int, plural } from "../lib/format";
 import { sourceLabel, useSourcesOn } from "../lib/sources";
 import { XIcon } from "../lib/icons";
 import { Dish } from "@lucasmarkes/hairline/react";
+import { fileAttrs } from "./FolderMenu";
 import { Art } from "./Art";
 
 const bar = (v: number, max: number) => `${Math.max(1, (v / (max || 1)) * 100)}%`;
@@ -214,16 +215,20 @@ function SiteFiles({ site, within, onBack }: { site: SourceStat; within?: number
         <div className="skel" style={{ height: 120 }} />
       ) : (
         <div className="kids" style={{ maxHeight: 380 }}>
-          {files.map((f) => (
-            <div key={`${f.folder}/${f.name}`} className="kid" style={{ cursor: "default" }}>
-              <span className="n" title={f.folder_path}><bdi dir="auto">{f.name}</bdi></span>
-              <span className="v">{bytes(f.size)}</span>
-              <span className="faint" style={{ gridColumn: "1 / -1", fontSize: 12, display: "flex", justifyContent: "space-between", gap: 8 }}>
-                <span className="n" title={f.folder_path}><bdi dir="auto">{f.folder_path}</bdi> · {ago(f.mtime)}</span>
-                {f.address && <button className="link-btn" onClick={() => void copy(f)}>{copied === `${f.folder}/${f.name}` ? "Copied" : "Copy download address"}</button>}
-              </span>
-            </div>
-          ))}
+          {files.map((f) => {
+            const sep = f.folder_path.includes("\\") ? "\\" : "/";
+            const fullPath = f.folder_path.endsWith(sep) ? `${f.folder_path}${f.name}` : `${f.folder_path}${sep}${f.name}`;
+            return (
+              <div key={`${f.folder}/${f.name}`} className="kid" style={{ cursor: "default" }} {...fileAttrs({ path: fullPath, name: f.name }, bytes(f.size))}>
+                <span className="n" title={fullPath}><bdi dir="auto">{f.name}</bdi></span>
+                <span className="v">{bytes(f.size)}</span>
+                <span className="faint" style={{ gridColumn: "1 / -1", fontSize: 12, display: "flex", justifyContent: "space-between", gap: 8 }}>
+                  <span className="n" title={f.folder_path}><bdi dir="auto">{f.folder_path}</bdi> · {ago(f.mtime)}</span>
+                  {f.address && <button className="link-btn" onClick={() => void copy(f)}>{copied === `${f.folder}/${f.name}` ? "Copied" : "Copy download address"}</button>}
+                </span>
+              </div>
+            );
+          })}
         </div>
       )}
     </>

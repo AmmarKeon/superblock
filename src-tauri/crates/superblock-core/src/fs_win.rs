@@ -243,6 +243,11 @@ impl Default for Devices {
     }
 }
 
+/// Lists one directory's direct entries without building a scan context.
+pub fn list_entries(dir: &str) -> Result<Vec<RawEntry>, u32> {
+    list_dir(dir, 0)
+}
+
 pub fn disk_space(root: &str) -> Option<(u64, u64)> {
     let w = wide(root);
     let (mut avail, mut total, mut free) = (0u64, 0u64, 0u64);

@@ -20,7 +20,7 @@ import { GrowthView, GROWTH_WIDGETS } from "./views/Growth";
 import { Duplicates, DUPLICATES_WIDGETS } from "./views/Duplicates";
 import { Palette } from "./Palette";
 import { ScanDialog, excludeKey, lastScanKey, targetKey, type LastScan, type ScanTarget } from "./components/ScanDialog";
-import { FolderMenu, TrashDialog, targetFrom, type FolderTarget } from "./components/FolderMenu";
+import { FolderMenu, TrashDialog, folderAttrs, targetFrom, type FolderTarget } from "./components/FolderMenu";
 import { Customize } from "./components/Customize";
 import { ViewSwitch } from "./components/ViewSwitch";
 import { KeyboardSheet } from "./components/KeyboardSheet";
@@ -337,6 +337,7 @@ function Shell() {
             {realDrives.map((d) => (
               <RailDrive
                 key={d.root}
+                path={d.root}
                 name={d.root.length <= 3 ? d.root.slice(0, 2) : d.root}
                 label={d.label}
                 meta={`${bytes(d.free)} free`}
@@ -466,6 +467,7 @@ function Shell() {
 }
 
 function RailDrive({
+  path,
   name,
   label,
   meta,
@@ -476,6 +478,7 @@ function RailDrive({
   scannedAt,
   onClick,
 }: {
+  path?: string;
   name: string;
   label?: string;
   meta: string;
@@ -495,6 +498,7 @@ function RailDrive({
       disabled={disabled}
       onClick={onClick}
       title={scannedAt ? `Scanned ${ago(scannedAt)}. Opens without scanning again` : `Scan ${name}`}
+      {...(path ? folderAttrs({ path, name: label ? `${name} ${label}` : name }, bytes(used)) : {})}
     >
       <span className="drive-name" title={label ? `${name} ${label}` : name}>
         {scannedAt != null && (

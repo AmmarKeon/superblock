@@ -236,6 +236,34 @@ fn folder_detail(state: State<'_, AppState>, id: u32) -> Result<query::Detail, S
 }
 
 #[tauri::command]
+async fn folder_files(app: AppHandle, id: u32, limit: Option<usize>) -> Result<query::FolderFiles, String> {
+    let target = {
+        let state = app.state::<AppState>();
+        let key = state.current.read().clone().ok_or("No scan yet")?;
+        let scans = state.scans.read();
+        let s = &scans.get(&key).ok_or("No scan yet")?.scan;
+        let Some(n) = s.nodes.get(id as usize) else {
+            return Err("Unknown folder".into());
+        };
+        if n.removed {
+            return Err("That folder is no longer in the scan".into());
+        }
+        if id == 0 && s.is_multi() {
+            None
+        } else {
+            Some(s.path_of(id))
+        }
+    };
+    let Some(path) = target else {
+        return Ok(query::FolderFiles { files: Vec::new(), total_files: 0, total_bytes: 0 });
+    };
+    let cap = limit.unwrap_or(200);
+    tauri::async_runtime::spawn_blocking(move || query::list_folder_files(&path, cap))
+        .await
+        .map_err(|e| format!("Could not read folder: {e}"))?
+}
+
+#[tauri::command]
 fn get_growth(state: State<'_, AppState>) -> Option<history::Growth> {
     let key = state.current.read().clone()?;
     state.scans.read().get(&key).and_then(|c| c.growth.clone())
@@ -736,6 +764,7 @@ pub fn run() {
             get_summary,
             top_folders,
             folder_detail,
+            folder_files,
             get_growth,
             trash_folder,
             open_scan,

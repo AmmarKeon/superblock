@@ -111,14 +111,14 @@ export function Overview({ summary: s, onGo, onFolders }: { summary: Summary; on
       />,
     ],
     ["n-hotspots", <Fig label="Hotspots" value={int(s.hotspots)} count={s.hotspots} sub="where the space really sits" title="Folders where no single subfolder holds half the size: the places where bytes actually live." />],
-    ["n-exts", <Fig label="File extensions" value={plural(s.ext_count, "extension")} />],
+    ["n-exts", <Fig label="File extensions" value={int(s.ext_count)} count={s.ext_count} sub="distinct types" />],
     ["n-empty", <Fig label="Empty folders" value={compact(s.empty_folders)} count={s.empty_folders} />],
     ["n-cloud", <Fig label="Cloud-only files" value={bytes(s.cloud_bytes)} count={s.cloud_bytes} sub={plural(s.cloud_files, "placeholder")} />],
     ...(hidden > 0 ? ([["n-hidden", <Fig label="Not visible to the scan" value={bytes(hidden)} count={hidden} sub={plural(s.denied, "folder") + " not readable"} />]] as [string, React.ReactNode][]) : []),
     ...(double > 0
       ? ([["n-double", <Fig label="Counted more than once" value={bytes(double)} count={double} sub="hard-linked files" title="Hard-linked files (common in Windows system folders) show up once per link, so they add up to more than the drive holds." />]] as [string, React.ReactNode][])
       : []),
-    ...(s.excluded.length ? ([["n-skipped", <Fig label="Skipped folders" value={plural(s.excluded.length, "folder")} />]] as [string, React.ReactNode][]) : []),
+    ...(s.excluded.length ? ([["n-skipped", <Fig label="Skipped folders" value={int(s.excluded.length)} count={s.excluded.length} sub="left out of scan" />]] as [string, React.ReactNode][]) : []),
   ];
   const visibleFigs = figs.filter(([id]) => shown(id));
   const maxDepth = s.depth.reduce((best, d, i, arr) => (d.bytes > arr[best].bytes ? i : best), 0);
@@ -129,15 +129,19 @@ export function Overview({ summary: s, onGo, onFolders }: { summary: Summary; on
         <section className="panel span-12">
           <PanelHead title="Composition" help="What kinds of files use space. Click a type to see its folders. Switch a type off in the legend to see the rest without it.">
             <div className="head-figs num">
-              <span>
-                <b>{bytes(visibleBytes)}</b> shown
-              </span>
-              <span>
-                <b>{pct(visibleBytes, s.total)}</b> of scanned
-              </span>
-              <span>
-                <b>{compact(visibleFiles)}</b> files
-              </span>
+              {hiddenCats.length > 0 && (
+                <>
+                  <span>
+                    <b>{bytes(visibleBytes)}</b> shown
+                  </span>
+                  <span>
+                    <b>{pct(visibleBytes, s.total)}</b> of scanned
+                  </span>
+                  <span>
+                    <b>{compact(visibleFiles)}</b> files
+                  </span>
+                </>
+              )}
               <span>
                 <button className="link-btn" style={{ fontSize: 13 }} onClick={() => onGo("types")}>
                   Full breakdown
